@@ -5,11 +5,20 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const KEY = Deno.env.get('GEMINI_API_KEY')!
 const G = 'https://generativelanguage.googleapis.com/v1beta/models'
-const FLASH = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest']
+const FLASH = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash-lite']
 const EMBED = ['gemini-embedding-2', 'gemini-embedding-001']
 
 class Busy extends Error {}
 const busy = (s: number) => s === 429 || s === 503 || s === 500
+
+// try each model in turn; free-tier quotas are per model, so a 429 on one may pass on the next
+async function anyModel<T>(models: string[], first: string, f: (m: string) => Promise<T | null>): Promise<[T, string]> {
+  let busyErr: Busy | null = null
+  for (const m of [first, ...models.filter((x) => x !== first)]) {
+    try { const r = await f(m); if (r !== null) return [r, m] } catch (e) { if (e instanceof Busy) busyErr = e; else throw e }
+  }
+  throw busyErr ?? new Error('no model answered')
+}
 
 async function gemini(path: string, body: unknown) {
   let r: Response
@@ -42,29 +51,27 @@ ${text.slice(0, 4000)}`
         stuck: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['topics', 'tools', 'stuck'] },
     },
   }
-  for (const m of [flashModel, ...FLASH.filter((x) => x !== flashModel)]) {
+  const [j, m] = await anyModel(FLASH, flashModel, async (m) => {
     const r = await gemini(`${m}:generateContent`, body)
-    if (!r.ok) { console.log('flash fail', m, r.status, r.text.slice(0, 200)); continue }
-    flashModel = m
+    if (!r.ok) { console.log('flash fail', m, r.status, r.text.slice(0, 200)); return null }
     const t = r.json.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '{}'
-    const j = JSON.parse(t)
-    const clean = (a: unknown, n: number) => (Array.isArray(a) ? a : []).map((s) => String(s).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, n)
-    return { topics: clean(j.topics, 3), tools: clean(j.tools, 4), stuck: clean(j.stuck, 2) }
-  }
-  throw new Error('no flash model answered')
+    return JSON.parse(t)
+  })
+  flashModel = m
+  const clean = (a: unknown, n: number) => (Array.isArray(a) ? a : []).map((s) => String(s).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, n)
+  return { topics: clean(j.topics, 3), tools: clean(j.tools, 4), stuck: clean(j.stuck, 2) }
 }
 
 async function embed(label: string): Promise<number[]> {
   const body = (m: string) => ({ model: `models/${m}`, content: { parts: [{ text: `task: clustering | query: ${label}` }] }, outputDimensionality: 768 })
-  for (const m of [embedModel, ...EMBED.filter((x) => x !== embedModel)]) {
+  const [v, m] = await anyModel(EMBED, embedModel, async (m) => {
     const r = await gemini(`${m}:embedContent`, body(m))
-    if (!r.ok) { console.log('embed fail', m, r.status, r.text.slice(0, 200)); continue }
-    embedModel = m
-    const v: number[] = r.json.embedding?.values ?? []
-    const norm = Math.hypot(...v) || 1
-    return v.map((x) => x / norm)
-  }
-  throw new Error('no embed model answered')
+    if (!r.ok) { console.log('embed fail', m, r.status, r.text.slice(0, 200)); return null }
+    return (r.json.embedding?.values ?? []) as number[]
+  })
+  embedModel = m
+  const norm = Math.hypot(...v) || 1
+  return v.map((x) => x / norm)
 }
 
 const keyOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').trim().replace(/\s+/g, ' ')

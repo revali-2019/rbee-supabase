@@ -51,11 +51,13 @@ export default function Connections() {
   const nodes = (g?.topics ?? []).slice(0, 8)
   const topics = (g?.topics ?? []).filter((t) => t.kind === 'topic')
   const tools = (g?.topics ?? []).filter((t) => t.kind === 'tool')
-  const same = g?.same ?? []
+  const same = [...(g?.same ?? [])].sort((a, b) => Number(b.both_stuck) - Number(a.both_stuck) || b.labels.length - a.labels.length)
   const people = same.slice(0, 6)
   const builtWith = (g?.built_with ?? []).map(nameOf).filter(Boolean)
   const empty = g && !g.topics.length
 
+  const myStuck = new Set((g?.topics ?? []).filter((t) => t.stuck).map((t) => t.label))
+  const stuckWith = (p: Person) => p.labels.filter((l) => myStuck.has(l))
   const npos = new Map(nodes.map((n, i) => [n.label, pos(i, nodes.length, R1)]))
 
   return (
@@ -85,7 +87,7 @@ export default function Connections() {
             {people.length > 0 && <circle cx={C} cy={C} r={R2} className="g-ring" />}
             {people.map((p, i) => {
               const pp = pos(i, people.length, R2, Math.PI / people.length)
-              return p.labels.map((l) => { const np = npos.get(l); return np ? <line key={p.id + l} x1={pp.x} y1={pp.y} x2={np.x} y2={np.y} className={'g-edge ' + (p.both_stuck ? 'stuck' : 'peer')} /> : null })
+              return p.labels.map((l) => { const np = npos.get(l); return np ? <line key={p.id + l} x1={pp.x} y1={pp.y} x2={np.x} y2={np.y} className={'g-edge ' + (p.both_stuck && myStuck.has(l) ? 'stuck' : 'peer')} /> : null })
             })}
             {nodes.map((n) => { const p = npos.get(n.label)!; return <line key={'e' + n.id} x1={C} y1={C} x2={p.x} y2={p.y} className="g-edge" /> })}
             <circle cx={C} cy={C} r="22" fill="url(#g-grad)" />
@@ -123,18 +125,19 @@ export default function Connections() {
           <div className="g-sec"><b>On the same things tonight</b>
             {same.length === 0 && <p className="muted g-small">Nobody else yet. Shared moments from people here will link up as they come in.</p>}
             <ul className="g-same">
-              {same.map((p) => (
+              {same.slice(0, 5).map((p) => (
                 <li key={p.id}>
                   <Avatar p={p} />
                   <div>
                     <div className="g-name">{p.name}</div>
-                    {p.both_stuck
-                      ? <div className="g-stuck">both stuck on {p.labels.join(', ')}: go talk</div>
+                    {p.both_stuck && stuckWith(p).length > 0
+                      ? <div className="g-stuck">both stuck on {stuckWith(p).join(', ')}: go talk</div>
                       : <div className="muted g-small">{p.labels.join(' · ')}</div>}
                   </div>
                 </li>
               ))}
             </ul>
+            {same.length > 5 && <p className="muted g-small">+{same.length - 5} more on the same things</p>}
           </div>
         </>
       )}

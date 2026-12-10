@@ -222,12 +222,16 @@ function Scanner({ onClose, redeem }: { onClose: () => void; redeem: (c: string)
   )
 }
 
+// A room channel being removed must be gone before the next mount joins the same topic.
+let leaving: Promise<unknown> = Promise.resolve()
+
 function Hold({ eventId, me, say }: { eventId: string; me: Omit<Here, 'holding'>; say: (t: string) => void }) {
   const [here, setHere] = useState<Here[]>([])
   const [holding, setHolding] = useState(false)
   const ch = useRef<RealtimeChannel | null>(null)
   const joined = useRef(false)
   const meRef = useRef(me); meRef.current = me
+  const sayRef = useRef(say); sayRef.current = say
   const paired = useRef(new Set<string>())
   const pending = useRef(new Set<string>())
 
@@ -236,9 +240,16 @@ function Hold({ eventId, me, say }: { eventId: string; me: Omit<Here, 'holding'>
     let alive = true
     let c: RealtimeChannel | null = null
     ;(async () => {
+      await leaving
       await supabase.realtime.setAuth()
       if (!alive) return
       c = supabase.channel('room:' + eventId, { config: { private: true, presence: { key: me.id } } })
+      // the side whose hold_pair returned true tells the other side (a repeat pair adds no new connection row)
+      c.on('broadcast', { event: 'hold_ok' }, ({ payload }) => {
+        const p = payload as { to: string; from: string; name: string }
+        if (p.to !== meRef.current.id || paired.current.has(p.from)) return
+        paired.current.add(p.from); sayRef.current('Connected with ' + p.name)
+      })
       c.on('presence', { event: 'sync' }, () => {
         const st = c!.presenceState<Here>()
         const list = Object.values(st).map(v => v[v.length - 1]).filter(Boolean)
@@ -249,7 +260,7 @@ function Hold({ eventId, me, say }: { eventId: string; me: Omit<Here, 'holding'>
       })
       ch.current = c
     })()
-    return () => { alive = false; joined.current = false; ch.current = null; if (c) supabase.removeChannel(c) }
+    return () => { alive = false; joined.current = false; ch.current = null; if (c) leaving = supabase.removeChannel(c) }
   }, [eventId, me.id])
 
   // update presence when holding changes
@@ -266,7 +277,7 @@ function Hold({ eventId, me, say }: { eventId: string; me: Omit<Here, 'holding'>
         pending.current.add(o.id)
         supabase.rpc('hold_pair', { p_other: o.id, p_event: eventId }).then(({ data }) => {
           pending.current.delete(o.id)
-          if (data === true) { paired.current.add(o.id); say('Connected with ' + o.name); track('hold_pair') }
+          if (data === true) { paired.current.add(o.id); say('Connected with ' + o.name); track('hold_pair'); ch.current?.send({ type: 'broadcast', event: 'hold_ok', payload: { to: o.id, from: me.id, name: meRef.current.name } }) }
         })
       }
     }
@@ -292,6 +303,13 @@ function Hold({ eventId, me, say }: { eventId: string; me: Omit<Here, 'holding'>
   const others = here.filter(h => h.id !== me.id)
   const holdingOthers = others.filter(h => h.holding).length
   const stop = () => setHolding(false)
+  // never leave a stale "holding" in presence: auto-release after 8 s, and when the page is hidden
+  useEffect(() => {
+    if (!holding) return
+    const t = setTimeout(stop, 8000)
+    document.addEventListener('visibilitychange', stop)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', stop) }
+  }, [holding])
   return (
     <div className="card pp-hold">
       <h3>Hold together</h3>
