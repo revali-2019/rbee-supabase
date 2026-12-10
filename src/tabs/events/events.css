@@ -19,12 +19,18 @@
 .ev-code input{flex:1;min-width:0;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:16px;text-transform:uppercase}
 .ev-code input::placeholder{text-transform:none;color:var(--muted)}
 .ev-code .btn:disabled{opacity:.85}
-.ev-clock{position:relative;margin-top:8px;height:22px;background:var(--card);border:1px solid var(--line);border-radius:999px;overflow:hidden;display:flex;align-items:center;justify-content:center}
-.ev-fill{position:absolute;left:0;top:0;bottom:0;opacity:.85;transition:width 1s linear}
-.ev-clock span{position:relative;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);text-shadow:0 0 6px var(--card)}
+.ev-clock{position:relative;margin-top:10px;height:44px;background:#121626;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px -8px var(--a2)}
+.ev-fill{position:absolute;left:0;top:0;bottom:0;transition:width 1s linear}
+.ev-clock span{position:relative;color:#fff;font-size:15px;font-weight:700;letter-spacing:.02em;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.ev-clock b{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;margin-right:4px}
+.ev-clock.urgent .ev-fill{background:linear-gradient(135deg,#dc2626,#f97316)}
+.ev-clock.urgent{animation:evpulse 1s ease-in-out infinite}
+.ev-clock.done .ev-fill{background:#dc2626}
+@keyframes evpulse{50%{box-shadow:0 0 0 4px rgba(220,38,38,.45)}}
 .ev-toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(96px + env(safe-area-inset-top));z-index:60;display:flex;align-items:center;gap:10px;max-width:min(92vw,520px);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-weight:600;box-shadow:0 12px 32px -12px rgba(0,0,0,.4);animation:evin .25s ease-out}
 .ev-toast i{width:10px;height:10px;border-radius:50%;flex:none}
 @keyframes evin{from{opacity:0;transform:translate(-50%,-8px)}}
 .ev-clockset{display:grid;gap:8px}
 .ev-clockset label{display:flex;align-items:center;gap:10px;font-size:14px}
 .ev-clockset input{width:90px;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+:root[data-theme=dark] .ev-clock{background:#1d2540;box-shadow:0 0 0 2px color-mix(in srgb,var(--a1) 55%,transparent),0 6px 20px -8px var(--a2)}

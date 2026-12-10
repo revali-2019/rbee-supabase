@@ -52,9 +52,9 @@ export function EventClock() {
     const pct = Math.min(100, ((LEN - left) / LEN) * 100)
     const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000)
     bar = (
-      <div className="ev-clock" role="timer" aria-label="Time left">
+      <div className={'ev-clock' + (left <= 0 ? ' done' : left < 5 * 60000 ? ' urgent' : '')} role="timer" aria-label="Time left">
         <div className="ev-fill grad" style={{ width: pct + '%' }} />
-        <span>{left > 0 ? `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} left` : "Time's up"}</span>
+        <span>{left > 0 ? <><b>{`${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`}</b> left</> : <b>Time's up</b>}</span>
       </div>
     )
   }
