@@ -115,6 +115,22 @@ body.present #nav{padding-top:14px}
 @media(max-width:1150px){.wrap{grid-template-columns:minmax(0,1fr)}.sidein{position:static}#steps{max-height:420px}}
 @media(prefers-reduced-motion:reduce){.node,.node rect{transition:none}.e.cur,.node.on rect,.node.blk rect{animation:none}}
 .toplinks{margin:0 0 6px;font-size:14px;flex-basis:100%;width:100%}.toplinks a{color:inherit}
+
+/* Appealing buttons (build night polish) */
+#nav button{position:relative;display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;min-height:40px;font-weight:600;box-shadow:0 1px 0 rgba(0,0,0,.04),0 2px 8px -4px rgba(0,0,0,.18);transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease,background .15s ease}
+#nav button b{display:inline-grid;place-items:center;width:28px;height:28px;margin:0;border-radius:50%;background:var(--sbz);color:var(--sb);font-size:13px;font-weight:700}
+#nav button:hover{transform:translateY(-2px);border-color:var(--sb);box-shadow:0 8px 18px -10px var(--sb)}
+#nav button:active{transform:translateY(0)}
+#nav button[aria-current=true]{background:linear-gradient(135deg,#3ecf8e,#1fa3a3);border-color:transparent;color:#fff;box-shadow:0 10px 22px -10px #1fa3a3,0 0 0 3px color-mix(in srgb,#3ecf8e 25%,transparent)}
+#nav button[aria-current=true] b{background:rgba(255,255,255,.25);color:#fff}
+.grp>span{font:700 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--sb)}
+.ctl button{border-radius:12px;box-shadow:0 2px 8px -4px rgba(0,0,0,.2);transition:transform .15s ease,box-shadow .15s ease}
+.ctl button:hover{transform:translateY(-1px);box-shadow:0 8px 16px -8px rgba(0,0,0,.3)}
+.ctl button.go{background:linear-gradient(135deg,#3ecf8e,#1fa3a3);border-color:transparent;color:#fff;font-size:16px;min-width:104px;min-height:44px;box-shadow:0 10px 22px -10px #1fa3a3}
+.ctl button.go:hover{box-shadow:0 12px 26px -10px #1fa3a3,0 0 0 3px color-mix(in srgb,#3ecf8e 25%,transparent)}
+.toplinks a{display:inline-block;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--panel);text-decoration:none;color:var(--ink);font-weight:600;font-size:13px}
+.toplinks a:hover{border-color:var(--sb)}
+@media (prefers-reduced-motion:reduce){#nav button,.ctl button{transition:none}#nav button:hover,.ctl button:hover{transform:none}}
 </style>
 </head>
 <body>
