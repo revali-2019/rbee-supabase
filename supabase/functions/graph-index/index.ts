@@ -5,14 +5,17 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const KEY = Deno.env.get('GEMINI_API_KEY')!
 const G = 'https://generativelanguage.googleapis.com/v1beta/models'
-const FLASH = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']
+const FLASH = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest']
 const EMBED = ['gemini-embedding-2', 'gemini-embedding-001']
 
 class Busy extends Error {}
 const busy = (s: number) => s === 429 || s === 503 || s === 500
 
 async function gemini(path: string, body: unknown) {
-  const r = await fetch(`${G}/${path}?key=${KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  let r: Response
+  try {
+    r = await fetch(`${G}/${path}?key=${KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) })
+  } catch (e) { throw new Busy(`${path} ${(e as Error).name}`) }
   if (busy(r.status)) throw new Busy(`${path} ${r.status}`)
   if (!r.ok) return { ok: false as const, status: r.status, text: await r.text() }
   return { ok: true as const, json: await r.json() }
@@ -90,7 +93,9 @@ async function handle(job: { msg_id: number; message: { moment_id?: string } }) 
   if (m.kind === 'voice' && !m.transcript) return 'no transcript' // re-queued when the transcript lands
   const text = [m.title, m.body, m.transcript].filter(Boolean).join('\n').trim()
   if (!text) return 'empty'
+  const t0 = Date.now()
   const x = await extract(`[${m.kind}] ${text}`)
+  console.log('extract', m.id, flashModel, Date.now() - t0, 'ms', JSON.stringify(x))
   const rows: Record<string, unknown>[] = []
   const add = async (kind: 'topic' | 'tool', labels: string[], link: string) => {
     for (const l of labels) {
@@ -109,6 +114,7 @@ async function handle(job: { msg_id: number; message: { moment_id?: string } }) 
 }
 
 async function run(jobs: { msg_id: number; read_ct?: number; message: { moment_id?: string } }[]) {
+  console.log('jobs', jobs.map((j) => j.msg_id).join(','))
   const out = await Promise.all(jobs.map(async (job) => {
     try {
       const r = await handle(job)

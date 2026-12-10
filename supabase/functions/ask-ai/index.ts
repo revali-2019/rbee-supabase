@@ -131,20 +131,25 @@ Deno.serve(async (req) => {
   const strong = hits.filter(h => (h.similarity ?? 0) >= 0.55 && (h.similarity ?? 0) >= best - 0.1)
   const seen = new Set<string>(), items: M[] = []
   for (const m of [...strong, ...[...recent].reverse()]) if (!seen.has(m.id) && txt(m)) { seen.add(m.id); items.push(m) }
-  const lines = items.slice(0, 70).map((m, i) => `[${i + 1}] ${t(m.created_at)} ${m.kind}: ${txt(m).slice(0, 500)}`)
+  const { data: con } = await admin.from('connections').select('other_id,how,created_at').eq('user_id', user.id).limit(30)
+  const others = (con ?? []) as { other_id: string; how: string; created_at?: string }[]
+  const { data: ppl } = others.length ? await admin.from('profiles').select('id,display_name,github_login').in('id', others.map(c => c.other_id)) : { data: [] }
+  const name = new Map(((ppl ?? []) as { id: string; display_name: string | null; github_login: string | null }[]).map(p => [p.id, p.display_name || (p.github_login ? '@' + p.github_login : 'a guest')]))
+  for (const c of others) items.push({ id: 'met-' + c.other_id, kind: 'met', title: `Met ${name.get(c.other_id) ?? 'a guest'} (${c.how === 'badge' ? 'scanned badge' : 'held phones together'})`, body: null, transcript: null, media_path: null, created_at: c.created_at ?? new Date().toISOString() })
+  const lines = items.slice(0, 80).map((m, i) => `[${i + 1}] ${t(m.created_at)} ${m.kind}: ${txt(m).slice(0, 500)}`)
 
   const { data: prof } = await admin.from('profiles').select('github_login').eq('id', user.id).maybeSingle()
   const full = !!FULL && String(prof?.github_login ?? '').toLowerCase() === FULL
   const system = 'You help a hackathon builder look back at their own night at Supabase Builder Day NYC. Answer only from their diary ' +
     '(numbered moments; times are New York; the first ones best match the question; voice notes may be in Tamil or another language, ' +
-    'with an English gloss). Be short, warm and concrete. Plain text, no markdown. For a LinkedIn post write 4-7 short lines with 1-2 hashtags; ' +
+    'with an English gloss). Talk to them as "you" (but write posts in their first person). Be short, warm and concrete. Plain text, no markdown. For a LinkedIn post write 4-7 short lines with 1-2 hashtags; ' +
     'for an X post stay under 260 characters. If the diary does not say, say so. ' +
     'On the very last line write USED: followed by the numbers of the moments you relied on, e.g. USED: 2,5 (or USED: none).'
   const prompt = `My diary:\n${lines.join('\n') || '(empty)'}\n\nQuestion: ${question}`
 
   let mode: 'claude' | 'basic' = full ? 'claude' : 'basic'
-  let raw = full ? await claude(system, prompt) : null
-  if (!raw) { if (full) mode = 'basic'; raw = await gemini(system, prompt) }
+  let raw = full && items.length ? await claude(system, prompt) : null
+  if (!raw && items.length) { if (full) mode = 'basic'; raw = await gemini(system, prompt) }
   let answer = '', used: M[] = []
   if (raw) {
     const mm = raw.match(/\n?\s*USED:\s*([^\n]*)\s*$/i)

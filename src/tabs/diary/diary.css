@@ -79,7 +79,6 @@
 .vopt{display:flex;align-items:center;justify-content:center;gap:6px;padding:9px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600;color:var(--muted)}
 .vopt.on{color:var(--text);border-color:var(--a1);box-shadow:inset 0 0 0 1px var(--a1)}
 .vopt:disabled{opacity:.5}
-.btn.grad:disabled{opacity:.7}
 /* full-screen story */
 .storyfull{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));overflow:auto}
 .storyx{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;background:#fff3;border:0;color:#fff;width:36px;height:36px;border-radius:50%;font-size:16px}

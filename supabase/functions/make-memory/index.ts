@@ -55,10 +55,10 @@ Deno.serve(async req => {
     let title = ms0.length ? `The night I shipped: ${label(ms0[ms0.length - 1])}` : `My night at ${eventName}`
     let lines = [
       `Started at ${t(first.created_at)} with “${label(first)}”.`,
-      `${counts.moments} moments in all${counts.commits ? `, ${counts.commits} commit${counts.commits === 1 ? '' : 's'}` : ''}${counts.photos ? `, ${counts.photos} photo${counts.photos === 1 ? '' : 's'}` : ''}${counts.voice ? `, ${counts.voice} voice note${counts.voice === 1 ? '' : 's'}` : ''}.`,
+      `${counts.moments} moment${counts.moments === 1 ? '' : 's'} in all${counts.commits ? `, ${counts.commits} commit${counts.commits === 1 ? '' : 's'}` : ''}${counts.photos ? `, ${counts.photos} photo${counts.photos === 1 ? '' : 's'}` : ''}${counts.voice ? `, ${counts.voice} voice note${counts.voice === 1 ? '' : 's'}` : ''}.`,
       counts.people ? `Met ${counts.people} builder${counts.people === 1 ? '' : 's'} along the way.` : `Heads down most of the night.`,
-      `Last word at ${t(last.created_at)}: “${label(last)}”.`,
     ]
+    if (moments.length > 1) lines.push(`Last word at ${t(last.created_at)}: “${label(last)}”.`)
     let built_with_claude = false
 
     const full = Deno.env.get('AI_FULL_GITHUB')

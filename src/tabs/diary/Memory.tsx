@@ -83,7 +83,7 @@ function StoryView({ story, onClose }: { story: Story; onClose: () => void }) {
         await navigator.share({ files: [file], title: story.title }).catch(() => {})
         track('memory_share', { how: 'share' })
       } else {
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click()
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove()
         setTimeout(() => URL.revokeObjectURL(a.href), 2000)
         track('memory_share', { how: 'download' })
       }

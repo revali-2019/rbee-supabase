@@ -61,16 +61,16 @@ export default function People() {
   }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section className="tab people">
-      <div className="card me">
-        <div className="me-row">
+    <section className="tab pp-people">
+      <div className="card pp-me">
+        <div className="pp-me-row">
           <Face p={profile ?? (user ? { id: user.id } : null)} size={56} />
-          <div className="me-name">
+          <div className="pp-me-name">
             <b>{profile?.display_name || (profile?.github_login ? '@' + profile.github_login : 'Guest diary')}</b>
             <small className="muted">{event ? event.name : 'No event yet'}</small>
           </div>
         </div>
-        <div className="seg" role="tablist">
+        <div className="pp-seg" role="tablist">
           <button className={view === 'badge' ? 'on' : ''} onClick={() => setView('badge')}>Meet badge</button>
           <button className={view === 'linkedin' ? 'on' : ''} onClick={() => setView('linkedin')}>LinkedIn</button>
         </div>
@@ -89,7 +89,7 @@ export default function People() {
       <Sponsors />
 
       {scan && <Scanner onClose={() => setScan(false)} redeem={redeem} />}
-      {toast && <div className="ptoast" role="status">{toast}</div>}
+      {toast && <div className="pp-ptoast" role="status">{toast}</div>}
     </section>
   )
 }
@@ -117,10 +117,10 @@ function Badge({ eventId, onScan }: { eventId: string | null; onScan: () => void
     return () => { alive = false; clearInterval(t) }
   }, [eventId])
   return (
-    <div className="qrwrap">
-      <div className="qrframe">
-        <canvas ref={cv} className="qr" />
-        <span className="qrmid badge"><Icon name="people" size={26} /></span>
+    <div className="pp-qrwrap">
+      <div className="pp-qrframe">
+        <canvas ref={cv} className="pp-qr" />
+        <span className="pp-qrmid pp-badge"><Icon name="people" size={26} /></span>
       </div>
       <b>Scan to meet me</b>
       <small className="muted">New code in {left} s · works once</small>
@@ -148,20 +148,20 @@ function LinkedIn({ url, userId, saved, say }: { url: string | null; userId: str
     await saved(); setEdit(false); say('LinkedIn link saved'); track('linkedin_save')
   }
   return (
-    <div className="qrwrap">
+    <div className="pp-qrwrap">
       {url && !edit ? (
         <>
-          <div className="qrframe">
-            <canvas ref={cv} className="qr" />
-            <span className="qrmid in">in</span>
+          <div className="pp-qrframe">
+            <canvas ref={cv} className="pp-qr" />
+            <span className="pp-qrmid pp-in">in</span>
           </div>
           <b>Scan for my LinkedIn</b>
           <button className="btn ghost" onClick={() => { setVal(url); setEdit(true) }}>Change link</button>
         </>
       ) : (
         <>
-          <label className="lbl" htmlFor="li">Add your LinkedIn link</label>
-          <input id="li" className="pin" inputMode="url" placeholder="linkedin.com/in/your-name" value={val}
+          <label className="pp-lbl" htmlFor="li">Add your LinkedIn link</label>
+          <input id="li" className="pp-pin" inputMode="url" placeholder="linkedin.com/in/your-name" value={val}
             onChange={e => setVal(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} />
           {err && <p className="err">{err}</p>}
           <button className="btn grad" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save link'}</button>
@@ -211,9 +211,9 @@ function Scanner({ onClose, redeem }: { onClose: () => void; redeem: (c: string)
         <div className="sheet-grip" />
         <h2>Scan a badge</h2>
         {cam
-          ? <video ref={vid} className="scanvid" playsInline muted />
+          ? <video ref={vid} className="pp-scanvid" playsInline muted />
           : <p className="muted">No camera scanner here. Type the code under their QR, or open their QR with your phone camera.</p>}
-        <input className="pin" placeholder="Badge code, e.g. 3FA9C21B" value={code} autoCapitalize="characters"
+        <input className="pp-pin" placeholder="Badge code, e.g. 3FA9C21B" value={code} autoCapitalize="characters"
           onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} />
         <button className="btn grad" onClick={go} disabled={busy || !code.trim()}>{busy ? 'Checking…' : 'Meet'}</button>
         <button className="btn ghost" onClick={onClose}>Close</button>
@@ -293,21 +293,21 @@ function Hold({ eventId, me, say }: { eventId: string; me: Omit<Here, 'holding'>
   const holdingOthers = others.filter(h => h.holding).length
   const stop = () => setHolding(false)
   return (
-    <div className="card hold">
+    <div className="card pp-hold">
       <h3>Hold together</h3>
       <p className="muted">Both press and hold at the same time to connect.</p>
-      <button className={'holdbtn' + (holding ? ' on' : '')}
+      <button className={'pp-holdbtn' + (holding ? ' on' : '')}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); setHolding(true); track('hold_press') }}
         onPointerUp={stop} onPointerCancel={stop} onContextMenu={e => e.preventDefault()}>
-        <span className="ring" />
+        <span className="pp-ring" />
         <Icon name="people" size={30} />
         <b>{holding ? (holdingOthers ? 'Connecting…' : 'Holding… waiting for them') : 'Hold together'}</b>
       </button>
-      <div className="herenow">
+      <div className="pp-herenow">
         <span className="muted">Here now: {here.length || 1}</span>
-        <div className="faces">
+        <div className="pp-faces">
           {here.slice(0, 12).map(h => (
-            <span key={h.id} className={'hf' + (h.holding ? ' holding' : '')} title={h.name}><Face p={h} size={30} /></span>
+            <span key={h.id} className={'pp-hf' + (h.holding ? ' pp-holding' : '')} title={h.name}><Face p={h} size={30} /></span>
           ))}
         </div>
       </div>
@@ -342,13 +342,13 @@ function MetList({ userId }: { userId: string }) {
       <h3>People I met {met && met.length > 0 && <span className="muted">({met.length})</span>}</h3>
       {met === null ? <p className="muted">Loading…</p>
         : met.length === 0 ? <p className="muted">Nobody yet. Scan a badge or hold together.</p>
-        : <ul className="met">
+        : <ul className="pp-met">
             {met.map(m => (
               <li key={m.other_id + m.how + m.at}>
                 <Face p={m.p ?? { id: m.other_id }} size={36} />
-                <span className="mn"><b>{m.p?.display_name || (m.p?.github_login ? '@' + m.p.github_login : 'Guest')}</b>
+                <span className="pp-mn"><b>{m.p?.display_name || (m.p?.github_login ? '@' + m.p.github_login : 'Guest')}</b>
                   <small className="muted">{m.how === 'hold' ? 'Held together' : 'Badge'}{m.at ? ' · ' + new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
-                {m.p?.linkedin_url && <a className="inl" href={m.p.linkedin_url} target="_blank" rel="noreferrer" aria-label="LinkedIn">in</a>}
+                {m.p?.linkedin_url && <a className="pp-inl" href={m.p.linkedin_url} target="_blank" rel="noreferrer" aria-label="LinkedIn">in</a>}
               </li>
             ))}
           </ul>}
@@ -363,7 +363,7 @@ function Sponsors() {
   return (
     <div className="card">
       <h3>Sponsors and perks</h3>
-      <ul className="spons">
+      <ul className="pp-spons">
         {list.map(s => (
           <li key={s.id}>
             <b>{s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.name}</a> : s.name}</b>

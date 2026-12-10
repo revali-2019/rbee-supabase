@@ -14,13 +14,13 @@ export function PixelFace({ seed, size = 64 }: { seed: string; size?: number }) 
   }
   const fills = ['var(--a1)', 'var(--a2)', 'color-mix(in srgb, var(--a1) 50%, var(--a2))']
   return (
-    <svg className="pface" width={size} height={size} viewBox="0 0 8 8" shapeRendering="crispEdges" aria-hidden="true">
+    <svg className="pp-pface" width={size} height={size} viewBox="0 0 8 8" shapeRendering="crispEdges" aria-hidden="true">
       <rect width="8" height="8" fill="var(--bg)" />
       {cells.map((p, i) => <rect key={i} x={p.x} y={p.y} width="1" height="1" style={{ fill: fills[p.c] }} />)}
     </svg>
   )
 }
 export function Face({ p, size = 64 }: { p: { avatar_url?: string | null; face_seed?: string | null; id?: string } | null; size?: number }) {
-  if (p?.avatar_url) return <img className="pface" src={p.avatar_url} width={size} height={size} alt="" />
+  if (p?.avatar_url) return <img className="pp-pface" src={p.avatar_url} width={size} height={size} alt="" />
   return <PixelFace seed={p?.face_seed ?? p?.id ?? 'guest'} size={size} />
 }

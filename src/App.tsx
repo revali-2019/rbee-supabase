@@ -67,6 +67,12 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [accents, setAccents] = useState(false)
   const [exit, setExit] = useState(false)
   const [keep, setKeep] = useState(false)
+  const [paused, setPaused] = useState(() => localStorage.getItem('diary.paused') === '1')
+  useEffect(() => {
+    const f = () => setPaused(localStorage.getItem('diary.paused') === '1')
+    window.addEventListener('diary:paused', f)
+    return () => window.removeEventListener('diary:paused', f)
+  }, [])
 
   useEffect(() => { history.replaceState(null, '', '#' + tab); track('tab', { tab }) }, [tab])
   useEffect(() => {
@@ -113,7 +119,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           </div>
         )}
         <div className="status">
-          <span className="cap"><i />Capturing</span>
+          <span className={'cap' + (paused ? ' paused' : '')}><i />{paused ? 'Paused' : 'Capturing'}</span>
           <button className="pill" onClick={() => setEvents(true)}>{event ? event.name : 'Check in to an event'} <Icon name="chevron" size={14} /></button>
           <span className="muted">{isGuest ? 'guest diary' : '@' + (profile?.github_login ?? 'you')}</span>
           {isGuest && <button className="pill gh" onClick={keepWithGitHub}><Icon name="github" size={14} />Keep</button>}
