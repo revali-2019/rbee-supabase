@@ -50,6 +50,7 @@ export default function Events({ onClose }: { onClose: () => void }) {
   const leave = async () => {
     if (!event || !user) return
     setBusy('leave')
+    localStorage.setItem('diary.leftEvent', '1')
     await supabase.from('event_members').delete().eq('event_id', event.id).eq('user_id', user.id)
     track('leave_event', { code: event.code })
     setEvent(null); setBusy(null)

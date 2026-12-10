@@ -42,10 +42,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const { data, error } = await supabase.rpc('check_in', { p_code: code })
     if (error) throw error
     const e = data as EventRow
+    localStorage.removeItem('diary.leftEvent')
     setEvent(e)
     track('check_in', { code: e.code })
     return e
   }, [setEvent])
+
+  // No event yet: check in to the event that is open right now (soonest to end).
+  const autoCheckIn = useCallback(async () => {
+    if (localStorage.getItem('diary.leftEvent')) return
+    const now = Date.now(), H2 = 2 * 3600e3
+    const { data } = await supabase.from('events').select('*').order('ends_at')
+    const open = (data as EventRow[] | null)?.find(e => new Date(e.starts_at).getTime() - H2 <= now && now <= new Date(e.ends_at).getTime() + H2)
+    if (open) checkIn(open.code).catch(() => {})
+  }, [checkIn])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setUser(data.session?.user ?? null); setReady(true) })
@@ -57,17 +67,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) { setProfile(null); return }
     refreshProfile()
+    const code = new URLSearchParams(window.location.search).get('e')
+    if (code) {
+      checkIn(code).catch(() => autoCheckIn()).finally(() => {
+        const u = new URL(window.location.href); u.searchParams.delete('e'); history.replaceState(null, '', u)
+      })
+      return
+    }
     const id = localStorage.getItem(EVENT_KEY)
     if (id) {
       supabase.from('event_members').select('events(*)').eq('event_id', id).eq('user_id', user.id).maybeSingle()
-        .then(({ data }) => { const e = (data as { events: EventRow } | null)?.events; if (e) setEventState(e); else localStorage.removeItem(EVENT_KEY) })
-    }
-    const code = new URLSearchParams(window.location.search).get('e')
-    if (code) {
-      checkIn(code).catch(() => {}).finally(() => {
-        const u = new URL(window.location.href); u.searchParams.delete('e'); history.replaceState(null, '', u)
-      })
-    }
+        .then(({ data }) => {
+          const e = (data as { events: EventRow } | null)?.events
+          if (e) setEventState(e); else { localStorage.removeItem(EVENT_KEY); autoCheckIn() }
+        })
+    } else autoCheckIn()
   }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const startGuest = async () => {
