@@ -9,6 +9,7 @@ import Ask from './tabs/ask/Ask'
 import People from './tabs/people/People'
 import Live from './tabs/live/Live'
 import Events from './tabs/events/Events'
+import { EventClock } from './tabs/events/EventClock'
 
 export type Tab = 'diary' | 'ask' | 'people' | 'live'
 
@@ -117,6 +118,7 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <span className="muted">{isGuest ? 'guest diary' : '@' + (profile?.github_login ?? 'you')}</span>
           {isGuest && <button className="pill gh" onClick={keepWithGitHub}><Icon name="github" size={14} />Keep</button>}
         </div>
+        {event && <EventClock />}
       </header>
 
       {keep && (

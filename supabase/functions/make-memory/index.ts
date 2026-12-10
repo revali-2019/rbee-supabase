@@ -1,0 +1,94 @@
+// make-memory: user-called. Builds the user's story of an event from their moments and saves it in memories.
+// Claude writes the story only for AI_FULL_GITHUB; everyone else gets a template story.
+import { createClient } from 'jsr:@supabase/supabase-js@2'
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+
+type M = { kind: string; title: string | null; body: string | null; transcript: string | null; created_at: string; sha: string | null }
+const RANK: Record<string, number> = { milestone: 0, deploy: 1, photo: 2, prompt: 3, voice: 4, note: 5, commit: 6 }
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  try {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    const { data: u, error: ue } = await admin.auth.getUser(token)
+    if (ue || !u.user) return json({ error: 'Sign in first' }, 401)
+    const uid = u.user.id
+
+    const { event_id } = await req.json().catch(() => ({}))
+    if (!event_id) return json({ error: 'event_id needed' }, 400)
+    const { data: mem } = await admin.from('event_members').select('joined_at').eq('event_id', event_id).eq('user_id', uid).maybeSingle()
+    if (!mem) return json({ error: 'Check in to this event first' }, 403)
+
+    const [{ data: ev }, { data: prof }, { data: ms }, { count: people }] = await Promise.all([
+      admin.from('events').select('name, starts_at, ends_at').eq('id', event_id).single(),
+      admin.from('profiles').select('display_name, github_login').eq('id', uid).maybeSingle(),
+      admin.from('moments').select('kind, title, body, transcript, created_at, sha').eq('user_id', uid)
+        .or(`event_id.eq.${event_id},and(event_id.is.null,created_at.gte.${new Date(new Date(mem.joined_at).getTime() - 3600e3).toISOString()})`)
+        .order('created_at').limit(500),
+      admin.from('connections').select('other_id', { count: 'exact', head: true }).eq('user_id', uid).eq('event_id', event_id),
+    ])
+    const moments = ((ms ?? []) as M[]).filter(m => m.kind !== 'checkin')
+    if (!moments.length) return json({ error: 'Add a moment first' }, 400)
+
+    const n = (k: string) => moments.filter(m => m.kind === k).length
+    const counts = {
+      moments: moments.length, commits: n('commit'), deploys: n('deploy'), photos: n('photo'), voice: n('voice'),
+      notes: n('note'), milestones: n('milestone'), prompts: n('prompt'), people: people ?? 0,
+    }
+    const label = (m: M) => (m.title || m.transcript || m.body || m.kind).slice(0, 90)
+    const top_moments = [...moments].sort((a, b) => (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || +new Date(b.created_at) - +new Date(a.created_at))
+      .slice(0, 5).map(m => ({ kind: m.kind, title: label(m), at: m.created_at }))
+    const first = moments[0], last = moments[moments.length - 1]
+    const t = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })
+    const eventName = ev?.name ?? 'the hackathon'
+    const who = prof?.github_login ? '@' + prof.github_login : prof?.display_name || 'A guest builder'
+
+    // Template story (everyone)
+    const ms0 = moments.filter(m => m.kind === 'milestone')
+    let title = ms0.length ? `The night I shipped: ${label(ms0[ms0.length - 1])}` : `My night at ${eventName}`
+    let lines = [
+      `Started at ${t(first.created_at)} with “${label(first)}”.`,
+      `${counts.moments} moments in all${counts.commits ? `, ${counts.commits} commit${counts.commits === 1 ? '' : 's'}` : ''}${counts.photos ? `, ${counts.photos} photo${counts.photos === 1 ? '' : 's'}` : ''}${counts.voice ? `, ${counts.voice} voice note${counts.voice === 1 ? '' : 's'}` : ''}.`,
+      counts.people ? `Met ${counts.people} builder${counts.people === 1 ? '' : 's'} along the way.` : `Heads down most of the night.`,
+      `Last word at ${t(last.created_at)}: “${label(last)}”.`,
+    ]
+    let built_with_claude = false
+
+    const full = Deno.env.get('AI_FULL_GITHUB')
+    const key = Deno.env.get('ANTHROPIC_API_KEY')
+    if (key && full && prof?.github_login && prof.github_login.toLowerCase() === full.toLowerCase()) {
+      try {
+        const diary = moments.slice(-80).map(m => `${t(m.created_at)} [${m.kind}] ${label(m)}${m.body && m.body !== m.title ? ' — ' + m.body.slice(0, 200) : ''}`).join('\n')
+        const r = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-5', max_tokens: 400,
+            system: 'You write a short, warm, first-person recap of one hackathon night from a builder\'s diary. Use only facts in the diary. Reply with JSON only: {"title": string (max 8 words), "lines": [3 or 4 short sentences, each under 20 words]}.',
+            messages: [{ role: 'user', content: `Event: ${eventName}\nDiary:\n${diary}` }],
+          }),
+        })
+        const out = await r.json()
+        const text: string = out?.content?.[0]?.text ?? ''
+        const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+        if (j.title && Array.isArray(j.lines) && j.lines.length) {
+          title = String(j.title); lines = j.lines.slice(0, 4).map(String); built_with_claude = true
+        }
+      } catch (e) { console.error('claude failed, using template', e) }
+    }
+
+    const story = { title, lines, counts, top_moments, built_with_claude, event_name: eventName, who }
+    const { data: row, error } = await admin.from('memories').insert({ user_id: uid, event_id, story }).select().single()
+    if (error) return json({ error: error.message }, 500)
+    return json({ id: row.id, story })
+  } catch (e) {
+    return json({ error: (e as Error).message }, 500)
+  }
+})

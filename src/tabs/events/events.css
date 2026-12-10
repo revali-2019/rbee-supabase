@@ -1,0 +1,27 @@
+.sheet h3{margin:4px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ev-group ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ev{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px}
+.ev.mine{border-color:var(--a1);box-shadow:inset 4px 0 0 var(--a1)}
+.ev-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.ev-main b{font-size:15px}
+.ev-main span{font-size:13px}
+.ev-n{font-weight:600}
+.ev-err{flex-basis:100%}
+.ev .btn.sm{padding:8px 14px;font-size:14px}
+.ev-here{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--a1)}
+.ev-here i{width:8px;height:8px;border-radius:50%;background:var(--good)}
+.ev-cur{display:grid;gap:8px}
+.ev-cur b{font-size:17px}
+.ev-cur>span{font-size:13px}
+.ev-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ev-actions .btn{flex:1;color:var(--text);font-size:14px;padding:10px 12px;white-space:nowrap}
+.ev-code{display:flex;gap:8px}
+.ev-code input{flex:1;min-width:0;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:16px;text-transform:uppercase}
+.ev-code input::placeholder{text-transform:none;color:var(--muted)}
+.ev-code .btn:disabled{opacity:.85}
+.ev-clock{position:relative;margin-top:8px;height:22px;background:var(--card);border:1px solid var(--line);border-radius:999px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.ev-fill{position:absolute;left:0;top:0;bottom:0;opacity:.85;transition:width 1s linear}
+.ev-clock span{position:relative;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);text-shadow:0 0 6px var(--card)}
+.ev-toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(96px + env(safe-area-inset-top));z-index:60;display:flex;align-items:center;gap:10px;max-width:min(92vw,520px);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-weight:600;box-shadow:0 12px 32px -12px rgba(0,0,0,.4);animation:evin .25s ease-out}
+.ev-toast i{width:10px;height:10px;border-radius:50%;flex:none}
+@keyframes evin{from{opacity:0;transform:translate(-50%,-8px)}}
