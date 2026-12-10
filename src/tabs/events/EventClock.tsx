@@ -1,10 +1,8 @@
-// Event clock: slim 90-minute countdown under the header + 'mark' toasts from the private event channel.
+// Event clock: slim countdown (events.clock_minutes) under the header + 'mark' toasts from the private event channel.
 import { useEffect, useState } from 'react'
 import { useSession } from '../../lib/session'
 import { supabase, type EventRow } from '../../lib/supabase'
 import './events.css'
-
-const LEN = 90 * 60 * 1000
 
 export function EventClock() {
   const { event, setEvent } = useSession()
@@ -47,6 +45,7 @@ export function EventClock() {
     return () => clearInterval(t)
   }, [started])
 
+  const LEN = (event?.clock_minutes ?? 90) * 60 * 1000
   let bar = null
   if (started) {
     const left = Math.max(0, started + LEN - now)

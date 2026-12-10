@@ -17,6 +17,7 @@ export default function Events({ onClose }: { onClose: () => void }) {
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  const [mins, setMins] = useState(45)
   const [err, setErr] = useState<{ id: string; msg: string } | null>(null)
   const [copied, setCopied] = useState(false)
 
@@ -65,9 +66,17 @@ export default function Events({ onClose }: { onClose: () => void }) {
   const startClock = async () => {
     if (!event) return
     setBusy('clock'); setErr(null)
-    const { data, error } = await supabase.rpc('start_clock', { p_event: event.id })
+    const { data, error } = await supabase.rpc('start_clock', { p_event: event.id, p_minutes: mins })
     if (error) setErr({ id: 'clock', msg: error.message })
-    else { setEvent(data as EventRow); track('start_clock', { code: event.code }) }
+    else { setEvent(data as EventRow); track('start_clock', { code: event.code, mins }) }
+    setBusy(null)
+  }
+  const stopClock = async () => {
+    if (!event || !confirm('Stop the clock for everyone?')) return
+    setBusy('clock'); setErr(null)
+    const { data, error } = await supabase.rpc('stop_clock', { p_event: event.id })
+    if (error) setErr({ id: 'clock', msg: error.message })
+    else { setEvent(data as EventRow); track('stop_clock', { code: event.code }) }
     setBusy(null)
   }
 
@@ -108,9 +117,20 @@ export default function Events({ onClose }: { onClose: () => void }) {
               <button className="btn ghost sm" disabled={busy === 'leave'} onClick={leave}>Leave event</button>
             </div>
             {isHost && !event.clock_started_at && (
-              <button className="btn grad" disabled={busy === 'clock'} onClick={startClock}>Start the 90-minute clock</button>
+              <div className="ev-clockset">
+                <label className="muted">Minutes
+                  <input type="number" inputMode="numeric" min={1} max={600} value={mins}
+                    onChange={e => setMins(Math.max(1, Math.min(600, Number(e.target.value) || 1)))} />
+                </label>
+                <button className="btn grad" disabled={busy === 'clock'} onClick={startClock}>Start the {mins}-minute clock</button>
+              </div>
             )}
-            {isHost && event.clock_started_at && <span className="muted">Clock started {fmtTime(new Date(event.clock_started_at))}</span>}
+            {isHost && event.clock_started_at && (
+              <div className="ev-clockset">
+                <span className="muted">{event.clock_minutes ?? 90}-minute clock started {fmtTime(new Date(event.clock_started_at))}</span>
+                <button className="btn ghost sm" disabled={busy === 'clock'} onClick={stopClock}>Stop / reset</button>
+              </div>
+            )}
             {err?.id === 'clock' && <p className="err">{err.msg}</p>}
           </div>
         )}

@@ -22,7 +22,7 @@ export type Profile = {
 }
 export type EventRow = {
   id: string; code: string; name: string; venue: string | null
-  starts_at: string; ends_at: string; host_id: string | null; clock_started_at: string | null
+  starts_at: string; ends_at: string; host_id: string | null; clock_started_at: string | null; clock_minutes?: number
 }
 export type Moment = {
   id: string; user_id: string; event_id: string | null
