@@ -27,3 +27,4 @@ dist-ssr
 .vercel
 .mcp.json
 supabase/.temp
+.playwright-mcp

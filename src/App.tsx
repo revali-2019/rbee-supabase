@@ -1,3 +1,28 @@
+import { useEffect, useState } from 'react'
+import { SessionProvider, useSession } from './lib/session'
+import { supabase, track } from './lib/supabase'
+import { ACCENTS, useTheme } from './lib/theme'
+import { Icon } from './ui/Icon'
+import Diary from './tabs/diary/Diary'
+import MomentSheet from './tabs/diary/MomentSheet'
+import Ask from './tabs/ask/Ask'
+import People from './tabs/people/People'
+import Live from './tabs/live/Live'
+import Events from './tabs/events/Events'
+
+export type Tab = 'diary' | 'ask' | 'people' | 'live'
+
+export default function App() {
+  return <SessionProvider><Root /></SessionProvider>
+}
+
+function Root() {
+  const theme = useTheme()
+  const { ready, user } = useSession()
+  if (!ready) return <div className="splash"><img className="logo" src="/favicon.svg" alt="" /></div>
+  return user ? <Shell theme={theme} /> : <Landing />
+}
+
 const features = [
   ['Moments, live', 'Notes, photos and voice in one timeline'],
   ['Commits come in by themselves', 'Your repo writes the diary with you'],
@@ -5,7 +30,14 @@ const features = [
   ['People you met', 'Scan a badge, keep the connection'],
 ]
 
-export default function App() {
+function Landing() {
+  const { startGuest, signInGitHub } = useSession()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const go = async () => {
+    setBusy(true); setErr('')
+    try { await startGuest() } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
   return (
     <main className="landing">
       <img className="logo" src="/favicon.svg" alt="Hackathon Diary" />
@@ -13,17 +45,126 @@ export default function App() {
       <p className="tag">Your hackathon, replayed as your portfolio.</p>
       <ul className="feats">
         {features.map(([t, s]) => (
-          <li key={t}>
-            <span className="dot grad" />
-            <span><b>{t}</b><small>{s}</small></span>
-          </li>
+          <li key={t}><span className="dot grad" /><span><b>{t}</b><small>{s}</small></span></li>
         ))}
       </ul>
-      <button className="btn grad" disabled>Opening at Builder Day NYC…</button>
-      <p className="foot">
+      <button className="btn grad" onClick={go} disabled={busy}>{busy ? 'Opening your diary…' : 'Start my diary'}</button>
+      <button className="btn dark" onClick={signInGitHub}><Icon name="github" size={20} /> Continue with GitHub</button>
+      {err && <p className="err">{err}</p>}
+      <p className="foot">No sign-up: start as a guest, keep it with GitHub later.<br />
         Built live with Claude Code at Supabase Builder Day NYC · by{' '}
-        <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a>
-      </p>
+        <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a></p>
     </main>
+  )
+}
+
+function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
+  const { isGuest, event, profile, signOut, keepWithGitHub, user } = useSession()
+  const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || 'diary')
+  const [moment, setMoment] = useState(false)
+  const [events, setEvents] = useState(false)
+  const [accents, setAccents] = useState(false)
+  const [exit, setExit] = useState(false)
+  const [keep, setKeep] = useState(false)
+
+  useEffect(() => { history.replaceState(null, '', '#' + tab); track('tab', { tab }) }, [tab])
+  useEffect(() => {
+    const go = (e: Event) => setTab((e as CustomEvent<Tab>).detail)
+    const openEvents = () => setEvents(true)
+    window.addEventListener('diary:tab', go)
+    window.addEventListener('diary:events', openEvents)
+    return () => { window.removeEventListener('diary:tab', go); window.removeEventListener('diary:events', openEvents) }
+  }, [])
+
+  // Keep banner: guests, once, after 3 own moments or a photo/milestone
+  useEffect(() => {
+    if (!isGuest || !user || localStorage.getItem('diary.keepSeen')) return
+    const check = async () => {
+      const { data } = await supabase.from('moments').select('kind').eq('user_id', user.id).neq('kind', 'checkin').limit(10)
+      if (data && (data.length >= 3 || data.some(m => m.kind === 'photo' || m.kind === 'milestone'))) setKeep(true)
+    }
+    check()
+    window.addEventListener('diary:moment', check)
+    return () => window.removeEventListener('diary:moment', check)
+  }, [isGuest, user])
+  const closeKeep = () => { localStorage.setItem('diary.keepSeen', '1'); setKeep(false) }
+
+  const themeIcon = theme.mode === 'light' ? 'sun' : theme.mode === 'dark' ? 'moon' : 'auto'
+  return (
+    <div className="shell">
+      <header className="top">
+        <div className="bar">
+          <button className="brand" onClick={() => setAccents(a => !a)} aria-label="Change color">
+            <img src="/favicon.svg" alt="" /><b>Hackathon Diary</b>
+          </button>
+          <div className="actions">
+            <button className="hbtn" onClick={theme.cycle} aria-label="Theme"><Icon name={themeIcon} size={18} />{theme.mode[0].toUpperCase() + theme.mode.slice(1)}</button>
+            <button className="hbtn" onClick={() => setExit(true)}><Icon name="exit" size={18} />Exit</button>
+          </div>
+        </div>
+        {accents && (
+          <div className="accents">
+            {ACCENTS.map(a => (
+              <button key={a.id} className={'swatch' + (theme.accent === a.id ? ' on' : '')} aria-label={a.name}
+                style={{ background: `linear-gradient(135deg, ${a.a1[1]}, ${a.a2[1]})` }}
+                onClick={() => { theme.setAccent(a.id); setAccents(false); track('accent', { a: a.id }) }} />
+            ))}
+          </div>
+        )}
+        <div className="status">
+          <span className="cap"><i />Capturing</span>
+          <button className="pill" onClick={() => setEvents(true)}>{event ? event.name : 'Check in to an event'} <Icon name="chevron" size={14} /></button>
+          <span className="muted">{isGuest ? 'guest diary' : '@' + (profile?.github_login ?? 'you')}</span>
+          {isGuest && <button className="pill gh" onClick={keepWithGitHub}><Icon name="github" size={14} />Keep</button>}
+        </div>
+      </header>
+
+      {keep && (
+        <div className="keep">
+          <button className="x" onClick={closeKeep} aria-label="Close"><Icon name="close" size={18} /></button>
+          <b>This night is worth keeping</b>
+          <p>Link GitHub and it opens on any device. Nothing is lost.</p>
+          <button className="btn dark sm" onClick={() => { closeKeep(); keepWithGitHub() }}><Icon name="github" size={18} />Keep</button>
+        </div>
+      )}
+
+      <main className="content">
+        {tab === 'diary' && <Diary />}
+        {tab === 'ask' && <Ask />}
+        {tab === 'people' && <People />}
+        {tab === 'live' && <Live />}
+      </main>
+
+      <nav className="tabbar">
+        <TabBtn id="diary" label="Diary" tab={tab} set={setTab} />
+        <TabBtn id="ask" label="Ask AI" tab={tab} set={setTab} />
+        <button className="moment grad" onClick={() => { setMoment(true); track('moment_open') }} aria-label="New moment"><Icon name="plus" size={28} /></button>
+        <TabBtn id="people" label="People" tab={tab} set={setTab} />
+        <TabBtn id="live" label="Live + QR" tab={tab} set={setTab} icon="live" />
+      </nav>
+
+      {moment && <MomentSheet onClose={() => setMoment(false)} />}
+      {events && <Events onClose={() => setEvents(false)} />}
+      {exit && (
+        <div className="sheet-back" onClick={() => setExit(false)}>
+          <div className="sheet" onClick={e => e.stopPropagation()}>
+            <div className="sheet-grip" />
+            <h2>Leave your diary?</h2>
+            <p className="muted">{isGuest ? 'You are a guest: without GitHub, this diary stays only on this phone and is gone once you leave.' : 'Your diary is kept with GitHub. Sign in again any time.'}</p>
+            {isGuest && <button className="btn dark" onClick={() => { setExit(false); keepWithGitHub() }}><Icon name="github" size={20} />Keep it with GitHub first</button>}
+            <button className="btn ghost" onClick={() => { setExit(false); signOut() }}>Exit</button>
+            <button className="btn ghost" onClick={() => setExit(false)}>Stay</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TabBtn({ id, label, tab, set, icon }: { id: Tab; label: string; tab: Tab; set: (t: Tab) => void; icon?: string }) {
+  return (
+    <button className={'tb' + (tab === id ? ' on' : '')} onClick={() => set(id)}>
+      <Icon name={icon ?? id} /><span>{label}</span>
+    </button>
   )
 }
