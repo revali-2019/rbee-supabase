@@ -6,7 +6,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const GKEY = Deno.env.get('GEMINI_API_KEY')!
 const G = 'https://generativelanguage.googleapis.com/v1beta/models'
-const FLASH = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']
+const FLASH = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
 const EMBED = ['gemini-embedding-2', 'gemini-embedding-001']
 const J = { 'Content-Type': 'application/json' }
 class Busy extends Error {}
@@ -52,14 +52,21 @@ async function transcribe(path: string, type: string | null) {
     'do not translate the transcript). If it is not English, add an English translation after it in square brackets: [English: ...]. ' +
     'Reply with the transcript only, no other words. If there is no speech, reply (no speech).'
   const body = { contents: [{ parts: [{ text: prompt }, audio] }], generationConfig: { temperature: 0 } }
-  for (const m of flashModel ? [flashModel] : FLASH) {
-    const r = await gpost(`${G}/${m}:generateContent`, body, 60000)
-    if (r.status === 404 || (r.status === 400 && !flashModel)) { console.error('flash', m, r.status, (await r.text()).slice(0, 150)); continue }
+  // Free-tier quotas are per model: on 429/503 move on to the next model.
+  const order = flashModel ? [flashModel, ...FLASH.filter(x => x !== flashModel)] : FLASH
+  let busy = false
+  for (const m of order) {
+    let r: Response
+    try { r = await gpost(`${G}/${m}:generateContent`, body, 60000) }
+    catch (e) { if (e instanceof Busy || (e as Error).name === 'TimeoutError') { console.error('flash busy', m, (e as Error).message); busy = true; continue } throw e }
+    if (r.status === 404 || r.status === 400) { console.error('flash', m, r.status, (await r.text()).slice(0, 150)); continue }
     if (!r.ok) throw new Error(`flash ${m} ${r.status} ${(await r.text()).slice(0, 200)}`)
     flashModel = m
+    console.log('transcribed with', m)
     const j = await r.json()
     return ((j.candidates?.[0]?.content?.parts ?? []) as { text?: string }[]).map(p => p.text ?? '').join('').trim()
   }
+  if (busy) throw new Busy('all flash models busy')
   throw new Error('no flash model')
 }
 
