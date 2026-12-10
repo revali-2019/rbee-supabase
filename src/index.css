@@ -58,3 +58,4 @@ h2{font-size:20px;margin:0 0 4px}h3{font-size:16px;margin:0 0 4px}
 .sheet-grip{width:40px;height:5px;border-radius:3px;background:var(--line);justify-self:center}
 .sheet p{margin:0}
 .cap.paused{color:var(--muted)}.cap.paused i{background:var(--muted);box-shadow:none;animation:none}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}

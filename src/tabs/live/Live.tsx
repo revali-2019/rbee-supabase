@@ -197,6 +197,10 @@ function SupabaseView({ stats }: { stats: Stats | null }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
     <>
+      <a className="card lv-flow" href="/flow/" target="_blank" rel="noopener" onClick={() => track('open_flow')}>
+        <span className="lv-flow-ic grad">▶</span>
+        <span><b>See how it works</b><small>Interactive tour: every tap, step by step through Supabase</small></span>
+      </a>
       <div className="card">
         <h3>What's running on Supabase</h3>
         <ul className="prods">

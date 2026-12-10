@@ -35,6 +35,13 @@ function Landing() {
   const { startGuest, signInGitHub } = useSession()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const faceId = async () => {
+    setErr('')
+    const { error } = await supabase.auth.signInWithPasskey()
+    if (error) setErr(error.message.includes('not_found') || error.message.includes('not registered')
+      ? 'No Face ID passkey yet. Sign in with GitHub once, then tap "Add Face ID".' : error.message)
+    else track('passkey_signin')
+  }
   const go = async () => {
     setBusy(true); setErr('')
     try { await startGuest() } catch (e) { setErr((e as Error).message); setBusy(false) }
@@ -50,11 +57,15 @@ function Landing() {
         ))}
       </ul>
       <button className="btn grad" onClick={go} disabled={busy}>{busy ? 'Opening your diary…' : 'Start my diary'}</button>
-      <button className="btn dark" onClick={signInGitHub}><Icon name="github" size={20} /> Continue with GitHub</button>
+      <div className="row2">
+        <button className="btn dark" onClick={signInGitHub}><Icon name="github" size={20} /> GitHub</button>
+        <button className="btn ghost" onClick={faceId} disabled={busy}><Icon name="faceid" size={20} /> Face ID</button>
+      </div>
       {err && <p className="err">{err}</p>}
-      <p className="foot">No sign-up: start as a guest, keep it with GitHub later.<br />
+      <p className="foot">No sign-up: start as a guest, keep it with GitHub, then come back with Face ID.<br />
         Built live with Claude Code at Supabase Builder Day NYC · by{' '}
-        <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a></p>
+        <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a><br />
+        <a href="/flow/">See how it works on Supabase →</a></p>
     </main>
   )
 }
@@ -94,6 +105,21 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
     window.addEventListener('diary:moment', check)
     return () => window.removeEventListener('diary:moment', check)
   }, [isGuest, user])
+  // Face ID: GitHub users without a passkey get a one-time offer
+  const [passkeyOffer, setPasskeyOffer] = useState(false)
+  const [pkMsg, setPkMsg] = useState('')
+  useEffect(() => {
+    if (isGuest || !user || localStorage.getItem('diary.passkeySeen') || !window.PublicKeyCredential) return
+    supabase.auth.passkey.list().then(({ data }) => { if (!data?.length) setPasskeyOffer(true) })
+  }, [isGuest, user])
+  const addPasskey = async () => {
+    setPkMsg('')
+    const { error } = await supabase.auth.registerPasskey()
+    if (error) { setPkMsg(error.message); return }
+    track('passkey_add'); localStorage.setItem('diary.passkeySeen', '1')
+    setPkMsg('Face ID added. Next time tap Face ID on the start page.')
+    setTimeout(() => setPasskeyOffer(false), 2500)
+  }
   const closeKeep = () => { localStorage.setItem('diary.keepSeen', '1'); setKeep(false) }
 
   const themeIcon = theme.mode === 'light' ? 'sun' : theme.mode === 'dark' ? 'moon' : 'auto'
@@ -133,6 +159,16 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <b>This night is worth keeping</b>
           <p>Link GitHub and it opens on any device. Nothing is lost.</p>
           <button className="btn dark sm" onClick={() => { closeKeep(); keepWithGitHub() }}><Icon name="github" size={18} />Keep</button>
+        </div>
+      )}
+
+      {passkeyOffer && (
+        <div className="keep">
+          <button className="x" onClick={() => { localStorage.setItem('diary.passkeySeen', '1'); setPasskeyOffer(false) }} aria-label="Close"><Icon name="close" size={18} /></button>
+          <b>Come back with Face ID</b>
+          <p>Add a passkey and open your diary on this phone with a glance. No password.</p>
+          <button className="btn grad sm" onClick={addPasskey}><Icon name="faceid" size={18} />Add Face ID</button>
+          {pkMsg && <p style={{ margin: '10px 0 0' }}>{pkMsg}</p>}
         </div>
       )}
 

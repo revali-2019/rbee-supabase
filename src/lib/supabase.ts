@@ -5,7 +5,7 @@ export const SUPABASE_URL = 'https://zenkexfpipwtxyoocies.supabase.co'
 export const SUPABASE_KEY = 'sb_publishable_sdKAfdCbZ9LISN8tje_PnA_m1SH3APo'
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, experimental: { passkey: true } },
 })
 
 /** Fire-and-forget usage event (feeds the Live tab). */
