@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diary under the hood</title>
+<meta name="claude:search" content="A desktop explainer with Supabase product icons that plays scenarios of a hackathon diary app as an animated architecture map. A token travels each hop through Auth, Data API, RLS, Postgres, Realtime, Storage, Edge Functions, Cron, queue, pgvector and outside services; unused parts fade, background jobs show as dashed lines, and a step timeline sits beside the map. Has a full-screen presenter mode with keyboard controls, like an animated request tracer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineer's explainer, calm and exact, shown on a laptop or projector
+   IDEA a request tracer: the architecture map lights up hop by hop as a scenario plays
+   PICTURE the three-zone map with a travelling token; unused parts fade back
+   COLOUR Supabase ground, Supabase green for the project, diary pink for phones, sky for outside, red for blocks
+   TYPE Inter Tight + Inter, mono only for keys and names
+   LAYOUT scenario strip on top; map left, caption + step timeline right at the map's height */
+:root{color-scheme:light dark;--bg:light-dark(#f7f8f7,#141414);--panel:light-dark(#ffffff,#1d1d1d);--line:light-dark(#d9dedb,#2e2e2e);--ink:light-dark(#121614,#ededed);--mut:light-dark(#5a635e,#a3a3a3);--sb:light-dark(#0f9d63,#3ecf8e);--sbz:light-dark(#e9f7f0,#16261e);--app:light-dark(#d6336c,#ff6b98);--appz:light-dark(#fdeef3,#2a1820);--ext:light-dark(#1f6fb8,#8fd3ff);--extz:light-dark(#ecf4fb,#15212b);--blk:light-dark(#d42a1f,#ff5a4f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+code,kbd{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--panel)}
+header{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;padding:18px 24px 10px}
+h1{font:700 30px/1.05 "Inter Tight",sans-serif;letter-spacing:-.02em;margin:0}
+h1 span{color:var(--sb)}
+.lede{color:var(--mut);margin:0;font-size:15px}
+#nav{display:flex;flex-wrap:wrap;gap:8px 14px;padding:4px 24px 14px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp>span{font:600 12.5px Inter,sans-serif;color:var(--mut);margin-right:2px}
+#nav button{font:500 14px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 12px;min-height:36px;cursor:pointer;white-space:nowrap}
+#nav button b{color:var(--mut);font-weight:600;margin-right:6px;font-variant-numeric:tabular-nums}
+#nav button:hover{border-color:var(--sb)}
+#nav button[aria-current=true]{background:var(--sb);border-color:var(--sb);color:#06130d}
+#nav button[aria-current=true] b{color:#06130d}
+button:focus-visible{outline:2px solid var(--sb);outline-offset:2px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:0 24px 20px}
+.mapwrap{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow-x:auto;display:flex;flex-direction:column}
+.info{position:absolute;left:16px;bottom:48px;width:min(420px,60%);background:var(--panel);border:1.5px solid var(--ink);border-radius:12px;padding:12px 40px 12px 14px;box-shadow:0 6px 24px rgb(0 0 0 / .12)}
+.info button{all:unset;position:absolute;top:6px;right:6px;cursor:pointer;width:30px;height:30px;text-align:center;line-height:30px;border-radius:8px;color:var(--mut);font-size:18px}
+.info button:hover{background:var(--bg)}
+#map{display:block;width:100%;min-width:900px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;padding:2px 18px 12px;font-size:13.5px;color:var(--mut)}
+.legend span{display:flex;gap:8px;align-items:center}
+.legend svg{width:34px;height:10px}
+.legend line{stroke:var(--sb);stroke-width:3}
+.zone{stroke-width:1}
+.node{cursor:pointer;transition:opacity .35s}
+.node.off{opacity:.16}
+.node rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .2s,fill .2s}
+.node .nm{font:600 14px Inter,sans-serif;fill:var(--ink)}
+.node .sb{font:400 11.5px Inter,sans-serif;fill:var(--mut)}
+.node.used rect{stroke:color-mix(in srgb,var(--k) 55%,var(--line))}
+.node.on rect{stroke:var(--k);stroke-width:3;fill:color-mix(in srgb,var(--k) 14%,var(--panel));animation:glow 1.4s ease-in-out infinite}
+.node.blk rect{stroke:var(--blk);stroke-width:3;fill:color-mix(in srgb,var(--blk) 14%,var(--panel));animation:glow 1.4s ease-in-out infinite}
+.node.pick rect{stroke-dasharray:5 4;stroke:var(--ink)}
+@keyframes glow{50%{stroke-opacity:.45}}
+.ic{fill:none;stroke:var(--k);stroke-linecap:round;stroke-linejoin:round}
+.ic.f{fill:var(--k);stroke:none}
+.zl{font:600 13px Inter,sans-serif}
+.e{fill:none;stroke:var(--mut);stroke-opacity:.35;stroke-width:1.6}
+.e.bg{stroke-dasharray:9 6}
+.e.push{stroke-dasharray:1.5 5;stroke-linecap:round;stroke-width:2.2}
+.e.done{stroke:var(--sb);stroke-opacity:.55;stroke-width:2}
+.e.cur{stroke:var(--sb);stroke-opacity:1;stroke-width:3.5}
+.e.cur.bg{animation:m15 .6s linear infinite}
+.e.cur.push{stroke-width:4.5;animation:m13 .6s linear infinite}
+.e.cur.bad{stroke:var(--blk)}
+@keyframes m15{to{stroke-dashoffset:-15}}
+@keyframes m13{to{stroke-dashoffset:-13}}
+.el{font:600 12.5px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
+.el.bad{fill:var(--blk)}
+.tok{fill:var(--sb)}
+.halo{fill:var(--sb);opacity:.25}
+.trail{fill:var(--sb)}
+.bad .halo,.bad .trail,.bad .tok{fill:var(--blk)}
+.ping{fill:none;stroke:var(--k);stroke-width:3;transform-box:fill-box;transform-origin:center;animation:ping .9s ease-out forwards;pointer-events:none}
+.ping.bad{stroke:var(--blk)}
+@keyframes ping{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.35)}}
+.side{position:relative}
+.sidein{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.cap .n{font:600 13px Inter,sans-serif;color:var(--mut)}
+.cap h3{font:700 22px/1.2 "Inter Tight",sans-serif;margin:3px 0 4px;letter-spacing:-.01em}
+.cap h3.bad{color:var(--blk)}
+.cap p{margin:0 0 10px;color:var(--mut);font-size:15px;min-height:4.5em}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl button{font:600 15px Inter,sans-serif;min-height:40px;min-width:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.ctl button.go{background:var(--sb);border-color:var(--sb);color:#06130d;min-width:84px}
+.ctl label{font-size:14px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.ctl select{font:14px Inter,sans-serif;min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 6px}
+.ctl input{width:18px;height:18px;accent-color:var(--sb)}
+.keys{font-size:12.5px;color:var(--mut);margin-top:8px}
+.stepc{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding-bottom:6px}
+.stepc h4,.info h4{font:600 15px Inter,sans-serif;margin:0 0 6px}
+#steps{margin:0;padding:0;list-style:none;overflow-y:auto;flex:1 1 0;min-height:0}
+#steps button{all:unset;cursor:pointer;display:grid;grid-template-columns:1.8em minmax(0,1fr) auto;gap:4px 6px;padding:6px 8px;border-radius:8px;font-size:14px;line-height:1.3;width:100%;box-sizing:border-box;align-items:start}
+#steps button:hover{background:var(--bg)}
+#steps button:focus-visible{outline:2px solid var(--sb)}
+#steps .k{color:var(--mut);font-variant-numeric:tabular-nums}
+#steps .hop{display:block;color:var(--mut);font-size:12.5px}
+#steps li.cur button{background:var(--sbz)}
+#steps li.past{opacity:.6}
+#steps li.bad .t{color:var(--blk)}
+.tag{font-size:11.5px;padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.tag.bg{border:1.5px dashed var(--sb);color:var(--sb)}
+.tag.push{border:1.5px dotted var(--sb);color:var(--sb)}
+.info h4{font:600 15px Inter,sans-serif;margin:0 0 4px}
+.info p{margin:0;font-size:14px}
+.info p+p{margin-top:4px;color:var(--mut)}
+.foot{color:var(--mut);font-size:13px;padding:0 24px 24px;max-width:1100px;margin:0}
+body.present header,body.present .foot{display:none}
+body.present #nav{padding-top:14px}
+@media(max-width:1150px){.wrap{grid-template-columns:minmax(0,1fr)}.sidein{position:static}#steps{max-height:420px}}
+@media(prefers-reduced-motion:reduce){.node,.node rect{transition:none}.e.cur,.node.on rect,.node.blk rect{animation:none}}
+.toplinks{margin:0 0 6px;font-size:14px;flex-basis:100%;width:100%}.toplinks a{color:inherit}
+</style>
+</head>
+<body>
+<header>
+  <p class="toplinks"><a href="https://rbee-supabase.vercel.app">← Back to the app</a> · <a href="https://github.com/revali-2019/rbee-supabase">Code</a></p>
+  <h1>Hackathon Diary, <span>under the hood</span></h1>
+  <p class="lede">Pick a scenario and press Play. Each hop lights up the part it touches; parts the scenario never uses fade back. Click a box for details.</p>
+</header>
+<nav id="nav" aria-label="Scenarios"></nav>
+<div class="wrap">
+  <div class="mapwrap"><div class="info" id="info" hidden></div>
+    <svg id="map" viewBox="0 0 1060 540" role="img" aria-label="Map of the app: phones on the left, the Supabase project in the middle, outside services on the right. The current step is highlighted."></svg>
+    <div class="legend">
+      <span><svg viewBox="0 0 34 10"><line x1="0" y1="5" x2="34" y2="5"/></svg>Right away: a request and its answer</span>
+      <span><svg viewBox="0 0 34 10"><line x1="0" y1="5" x2="34" y2="5" stroke-dasharray="9 6"/></svg>Background: a scheduled job, seconds later</span>
+      <span><svg viewBox="0 0 34 10"><line x1="2" y1="5" x2="34" y2="5" stroke-dasharray="1.5 5" stroke-linecap="round"/></svg>Pushed: Realtime sends it to phones</span>
+    </div>
+  </div>
+  <aside class="side"><div class="sidein">
+    <div class="card cap">
+      <div class="n" id="cn"></div><h3 id="ch"></h3><p id="cp"></p>
+      <div class="ctl">
+        <button id="prev" aria-label="Previous step">◀</button>
+        <button id="play" class="go">Play</button>
+        <button id="next" aria-label="Next step">▶</button>
+        <button id="pres">Present</button>
+        <label for="spd">Speed <select id="spd"><option value="0.6">Slow</option><option value="1" selected>Normal</option><option value="1.8">Fast</option></select></label>
+        <label for="auto"><input type="checkbox" id="auto"> Keep going</label>
+      </div>
+      <div class="keys"><kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> step · <kbd>[</kbd><kbd>]</kbd> scenario · <kbd>F</kbd> present</div>
+    </div>
+    <div class="card stepc"><h4 id="st">Steps</h4><ol id="steps"></ol></div>
+  </div></aside>
+</div>
+<p class="foot">Prepared before the build as an explainer; updated during the build to match what shipped. Static, sample data only; it does not connect to the project. Supabase product icons from the supabase/supabase repo (Apache-2.0); brand logos from Simple Icons (CC0); other icons from Lucide (ISC).</p>
+<script>
+{
+const N={
+ phone:{x:27,y:80,z:'app',n:'Your phone',s:'the React app',d:'The diary in the browser. Holds the Supabase client with the publishable key and the user JWT.'},
+ phone2:{x:27,y:250,z:'app',n:'Other phones',s:'people in the room',d:'Everyone else at the event. Same app, their own JWT, their own rows.'},
+ host:{x:27,y:420,z:'app',n:'Host and wall',s:'organizer, wall',d:'The host controls and the Live view: event clock, live numbers.'},
+ auth:{x:248,y:80,z:'sb',n:'Auth',s:'guest + GitHub',d:'Supabase Auth. Anonymous sign-in for guests, GitHub OAuth to keep the diary, identity linking keeps the same user id.'},
+ api:{x:444,y:80,z:'sb',n:'Data API',s:'PostgREST, RPC',d:'The REST layer the app talks to. Every call carries the JWT, so Postgres knows who is asking.'},
+ realtime:{x:640,y:80,z:'sb',n:'Realtime',s:'Broadcast, Presence',d:'Pushes table changes to phones, private Broadcast on event:<id> (clock marks), Presence on public live and private room:<id>.'},
+ storage:{x:248,y:200,z:'sb',n:'Storage',s:'private buckets',d:'Private buckets. Each user writes only to a folder named by their id; others see files only through short-lived signed URLs.'},
+ rls:{x:444,y:200,z:'sb',n:'RLS policies',s:'row by row',d:'Row Level Security. Decides, for each row, whether this JWT may read or write it. All tables are locked by RLS.'},
+ fn:{x:640,y:200,z:'sb',n:'Edge Functions',s:'Deno, server side',d:'github-sync, voice-index, graph-index, ask-ai, make-memory. Hold the secrets (GitHub, Gemini, Anthropic) so phones never see them. Cron calls are checked with check_cron_secret().'},
+ vector:{x:248,y:320,z:'sb',n:'pgvector',s:'768-dim, hnsw',d:'Embeddings of voice transcripts and graph labels. Lets Ask AI find a note by meaning, even across languages.'},
+ db:{x:444,y:320,z:'sb',n:'Postgres',s:'tables, triggers',d:'The source of truth: profiles, events, event_members, event_marks, moments, repos, asks, connections, memories, graph_nodes, graph_links. Triggers enqueue work when moments arrive.'},
+ cron:{x:640,y:320,z:'sb',n:'Cron',s:'pg_cron + pg_net',d:'pg_cron jobs: github-sync every minute, graph-index every 10 s, voice-index every 15 s, send-marks every 10 s. The cron secret is kept in Vault.'},
+ queue:{x:444,y:440,z:'sb',n:'Queue',s:'pgmq: voice_jobs, graph_jobs',d:'pgmq queues voice_jobs and graph_jobs. Jobs wait for a function: transcribe this clip, index this moment. A job not deleted comes back and retries.'},
+ vercel:{x:859,y:80,z:'ext',n:'Vercel',s:'hosts the app',d:'Serves the built React app. No server code of ours runs here.'},
+ github:{x:859,y:200,z:'ext',n:'GitHub',s:'OAuth, commits',d:'Signs people in through a GitHub OAuth app and supplies today\'s commits for linked repos.'},
+ gemini:{x:859,y:320,z:'ext',n:'Google Gemini',s:'transcribe, embed',d:'Flash model for transcripts (Tamil too) and topic extraction; gemini-embedding-2 for 768-number embeddings.'},
+ claude:{x:859,y:440,z:'ext',n:'Claude',s:'Anthropic API',d:'Writes the full Ask AI answer for the diary owner. Called only from the ask-ai function.'}
+};
+const W=172,H=62;
+const I={"auth":["s","M5.03305 15.8071H12.7252M5.03305 15.8071V18.884H12.7252V15.8071M5.03305 15.8071V12.7302H12.7252V15.8071M15.0419 8.15385V5.07692C15.0419 3.37759 13.6643 2 11.965 2C10.2657 2 8.88814 3.37759 8.88814 5.07692V8.15385M5 11.2307L5 18.9231C5 20.6224 6.37757 22 8.07689 22H15.769C17.4683 22 18.8459 20.6224 18.8459 18.9231V11.2307C18.8459 9.53142 17.4683 8.15385 15.769 8.15385L8.07689 8.15385C6.37757 8.15385 5 9.53142 5 11.2307Z"],"storage":["s","M20.4997 12.1386V9.15811L14.8463 3.53163H6.43717C5.57423 3.53163 4.87467 4.23119 4.87467 5.09413V9.78087M20.4447 9.13199L14.844 3.53125L14.844 7.56949C14.844 8.43243 15.5436 9.13199 16.4065 9.13199L20.4447 9.13199ZM7.12729 9.78087H4.83398C3.97104 9.78087 3.27148 10.4804 3.27148 11.3434V19.1559C3.27148 20.8818 4.67059 22.2809 6.39648 22.2809H18.8965C20.6224 22.2809 22.0215 20.8818 22.0215 19.1559V13.7011C22.0215 12.8381 21.3219 12.1386 20.459 12.1386H10.8032C10.3933 12.1386 9.99969 11.9774 9.70743 11.6899L8.22312 10.2296C7.93086 9.94202 7.53729 9.78087 7.12729 9.78087Z"],"fn":["s","M6.6594 21.8201C8.10788 22.5739 9.75418 23 11.5 23C17.299 23 22 18.299 22 12.5C22 10.7494 21.5716 9.09889 20.8139 7.64754M16.4016 3.21191C14.9384 2.43814 13.2704 2 11.5 2C5.70101 2 1 6.70101 1 12.5C1 14.287 1.44643 15.9698 2.23384 17.4428M2.23384 17.4428C1.81058 17.96 1.55664 18.6211 1.55664 19.3416C1.55664 20.9984 2.89979 22.3416 4.55664 22.3416C6.21349 22.3416 7.55664 20.9984 7.55664 19.3416C7.55664 17.6847 6.21349 16.3416 4.55664 16.3416C3.62021 16.3416 2.78399 16.7706 2.23384 17.4428ZM21.5 5.64783C21.5 7.30468 20.1569 8.64783 18.5 8.64783C16.8432 8.64783 15.5 7.30468 15.5 5.64783C15.5 3.99097 16.8432 2.64783 18.5 2.64783C20.1569 2.64783 21.5 3.99097 21.5 5.64783ZM18.25 12.5C18.25 16.2279 15.2279 19.25 11.5 19.25C7.77208 19.25 4.75 16.2279 4.75 12.5C4.75 8.77208 7.77208 5.75 11.5 5.75C15.2279 5.75 18.25 8.77208 18.25 12.5Z"],"realtime":["s","M9.15928 1.94531V5.84117M6.24345 5.84117L2.91385 2.40977M6.24345 8.53673H2.4248M16.7998 16.496L21.9988 15.2019C22.7217 15.022 22.8065 14.0285 22.1246 13.7286L9.73411 8.28034C9.08269 7.99391 8.41873 8.65652 8.70383 9.30851L14.0544 21.5445C14.3518 22.2247 15.341 22.1456 15.5266 21.4269L16.7998 16.496Z"],"cron":["s","M12 6.375V12H16.2188M21.375 12C21.375 17.1777 17.1777 21.375 12 21.375C6.82233 21.375 2.625 17.1777 2.625 12C2.625 6.82233 6.82233 2.625 12 2.625C17.1777 2.625 21.375 6.82233 21.375 12Z"],"queue":["s","M17.625 16.2902C17.625 17.0274 17.0274 17.625 16.2902 17.625H9.375C7.71815 17.625 6.375 16.2819 6.375 14.625V8.14725C6.375 7.16846 7.16846 6.375 8.14725 6.375M13.125 20.7902C13.125 21.5274 12.5274 22.125 11.7902 22.125H4.875C3.21815 22.125 1.875 20.7819 1.875 19.125V12.6472C1.875 11.6685 2.66846 10.875 3.64725 10.875M13.875 13.125H19.125C20.7819 13.125 22.125 11.7819 22.125 10.125V4.875C22.125 3.21815 20.7819 1.875 19.125 1.875H13.875C12.2181 1.875 10.875 3.21815 10.875 4.875V10.125C10.875 11.7819 12.2181 13.125 13.875 13.125Z"],"vector":["s","M11.9983 11.4482V21.7337M11.9983 11.4482L21.0732 6.17699M11.9983 11.4482L2.92383 6.17723M2.92383 6.17723V12.4849M2.92383 6.17723V6.1232L8.35978 2.9657M21.0736 12.54V6.1232L15.6376 2.9657M17.7247 18.6107L11.9987 21.9367L6.27265 18.6107"],"db":["f","M5.18625 8.66531H19.5035V15.331H5.18625V8.66531Z M4 17.0007C4 16.0804 4.7461 15.3343 5.66645 15.3343H18.9984C19.9187 15.3343 20.6648 16.0804 20.6648 17.0007V20.3335C20.6648 21.2539 19.9187 22 18.9984 22H5.66646C4.7461 22 4 21.2539 4 20.3335V17.0007Z M4 3.66646C4 2.7461 4.7461 2 5.66645 2H18.9984C19.9187 2 20.6648 2.7461 20.6648 3.66645V6.99926C20.6648 7.91962 19.9187 8.66572 18.9984 8.66572H5.66646C4.7461 8.66572 4 7.91962 4 6.99926V3.66646Z"],"api":["s","M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"],"rls":["s","M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM9 12l2 2 4-4"],"phone":["s","M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01"],"phone2":["s","M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"],"host":["s","M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 21h8M12 17v4"],"vercel":["f","M24 22.525H0l12-21.05 12 21.05z"],"github":["f","M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"],"gemini":["f","M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"],"claude":["f","m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"],"logo":["f","M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z"]};
+const icon=(k,x,y,sz)=>{const v=I[k];if(!v)return'';const sc=sz/24;return`<path class="ic ${v[0]==='f'?'f':''}" transform="translate(${x},${y}) scale(${sc})" d="${v[1]}" ${v[0]==='s'?`stroke-width="${1.6/sc}"`:''}/>`};
+const Z={app:{x:12,w:202,l:'Phones and wall',k:'--app',f:'--appz'},sb:{x:232,w:596,l:'Supabase project',k:'--sb',f:'--sbz'},ext:{x:844,w:204,l:'Outside services',k:'--ext',f:'--extz'}};
+// step: [from, to, title, note, blocked?]
+const S=[
+{g:'Arrive',id:'guest',t:'Log in as a guest',b:'No account needed',st:[
+ ['phone','vercel','Open the app link','The QR on the wall opens the site Vercel serves. Nothing is logged in yet.'],
+ ['vercel','phone','App loads','The React app starts with the project URL and publishable key. The key alone can read nothing private.'],
+ ['phone','auth','signInAnonymously()','No email, no password. The anonymous rate limit is raised because the whole room shares one IP.'],
+ ['auth','phone','JWT comes back','A real user id with is_anonymous = true. Every later call carries this token.'],
+ ['phone','api','rpc sync_my_profile()','Creates my profiles row: a pixel face from face_seed and a guest name.'],
+ ['api','rls','Is this my row?','The function writes only the row whose id = auth.uid().'],
+ ['rls','db','Row saved','profiles gets one row. The guest is in.'],
+ ['host','api','Live numbers, every 3 s','The Live tab calls live_stats(p_event): diaries +1, split into guest and GitHub.']]},
+{g:'Arrive',id:'github',t:'Keep with GitHub',b:'Guest becomes GitHub user',st:[
+ ['phone','phone','Keep banner','After 3 moments (or a photo or milestone) the app offers: keep it with GitHub and nothing is lost.'],
+ ['phone','auth','linkIdentity(github)','Linking, not a new sign-in, so the user id stays the same.'],
+ ['auth','github','OAuth redirect','To the GitHub OAuth app. The person approves.'],
+ ['github','auth','Callback with code','GitHub returns to https://{ref}.supabase.co/auth/v1/callback.'],
+ ['auth','phone','Same id, now linked','is_anonymous becomes false. Every moment still belongs to the same owner.'],
+ ['phone','api','rpc sync_my_profile()','Copies the GitHub photo and login from the identity into profiles (avatar_url, github_login).'],
+ ['api','rls','Own row only','Only the row for auth.uid().'],
+ ['rls','db','Profile updated','The diary now opens on any device after a GitHub login.']]},
+{g:'Arrive',id:'profile',t:'Profile and LinkedIn',b:'Only what you type',st:[
+ ['phone','api','Save LinkedIn link','The person types their own link. We keep only that text.'],
+ ['api','rls','Own row only','Policy: id = auth.uid().'],
+ ['rls','db','Link stored','profiles.linkedin_url. Nothing is read from LinkedIn: no LinkedIn API, no scraping.'],
+ ['phone2','api','Someone views my card','The People tab reads profiles of people they met.'],
+ ['api','rls','Allowed to see it?','RLS decides which profiles this JWT may read.'],
+ ['rls','phone2','Card shows','GitHub photo or pixel face, plus the LinkedIn link if one was typed.']]},
+{g:'Event',id:'checkin',t:'Check in to the event',b:'RPC + Presence',st:[
+ ['phone','api','Find the open event','Reads events; the one open right now (or the ?e=CODE from the wall QR) is picked by itself.'],
+ ['api','db','events table','Ordered by end time; a 2-hour window either side decides what is open.'],
+ ['phone','api','rpc check_in(p_code)','No button needed: the app checks in automatically.'],
+ ['api','db','Validate and join','The function checks the code and the time window, then adds an event_members row.'],
+ ['phone','realtime','Join the public "live" channel','Presence on the public live channel: one key per user.'],
+ ['phone2','realtime','Others join too','Each open phone tracks its own Presence.'],
+ ['realtime','phone','Here now: 12','Every phone gets the sync event and updates the count.'],
+ ['realtime','host','Wall updates','The Live view shows "here right now" from the same Presence state.']]},
+{g:'Event',id:'repo',t:'Connect a repo',b:'Commits arrive by themselves',st:[
+ ['phone','api','Save my repo','owner/repo, typed on the Diary tab.'],
+ ['api','rls','Own row only','Policy: user_id = auth.uid().'],
+ ['rls','db','repos row stored','One row per person: full_name, last_synced_at, last_sha.'],
+ ['cron','fn','Every minute: github-sync','pg_cron calls the function with x-cron-secret. The function checks it with check_cron_secret(); the secret lives in Vault.'],
+ ['fn','github','New commits','GitHub API with the server-side GITHUB_TOKEN; only commits since check-in.'],
+ ['github','fn','Commits','Messages, times, links.'],
+ ['fn','db','Commit moments','Saved as moments of kind commit; unique (user_id, sha) means no duplicates.'],
+ ['db','realtime','Change event','The moments table is in the Realtime publication.'],
+ ['realtime','phone','Timeline grows','Commits appear on the timeline without anyone posting them.'],
+ ['db','queue','Trigger: graph job','Commit text goes to graph_jobs, so the memory graph learns from it too.']]},
+{g:'Event',id:'broadcast',t:'Event clock',b:'Clock marks to members',st:[
+ ['host','api','rpc start_clock(p_event, p_minutes)','Host only. Sets events.clock_started_at.'],
+ ['api','db','Marks scheduled','Rows in event_marks: label and time, for example "30 min left".'],
+ ['cron','db','Every 10 s: send-marks','A pg_cron job finds marks that are due. It runs even if no phone is open.'],
+ ['db','realtime','Private Broadcast','realtime.send event "mark" to the private topic event:<id>; sent_at is stamped.'],
+ ['realtime','rls','Members only','Policy on realtime.messages: only event members may receive.'],
+ ['realtime','phone','Countdown and toast','The clock bar moves; a toast shows the mark.'],
+ ['realtime','phone2','Everyone in the event','Same message to every member at once.']]},
+{g:'Moments',id:'text',t:'Post a note or prompt',b:'Insert, Realtime, memory graph',st:[
+ ['phone','api','Insert moment','Kind note, prompt or milestone, with event and visibility (private or event).'],
+ ['api','rls','Allowed?','Owner = auth.uid().'],
+ ['rls','db','Moment saved','One row in moments.'],
+ ['db','realtime','Change event','Realtime sends the insert to everyone allowed to see it.'],
+ ['realtime','phone2','Timeline updates live','Shared moments appear on other phones within a second.'],
+ ['db','queue','Trigger: graph job','A trigger on moments sends a message to the pgmq queue graph_jobs.'],
+ ['cron','fn','Every 10 s: graph-index','pg_cron kicks the function (x-cron-secret); it reads a batch with queue_read.'],
+ ['fn','gemini','Topics, tools, stuck','Gemini Flash returns JSON for the moment.'],
+ ['fn','vector','Embed and merge','Each label is embedded; graph_match_node merges look-alikes at cosine 0.9 or more.'],
+ ['fn','db','graph_nodes + graph_links','Links: me to topic or tool, kind working_on, uses or stuck_on.'],
+ ['realtime','phone','Your night, connected','graph_links is in the publication, so the graph tab redraws (my_graph).']]},
+{g:'Moments',id:'photo',t:'Post a photo',b:'Private Storage + signed URLs',st:[
+ ['phone','phone','Pick a photo','Taken or chosen on the phone.'],
+ ['phone','storage','Upload','To the private photos bucket, path starting with my user id.'],
+ ['storage','rls','Folder check','Storage policy: the first folder must equal auth.uid().'],
+ ['phone','api','Insert moment','Kind photo, with media_path.'],
+ ['db','realtime','Change event','Other members get the new moment.'],
+ ['phone2','storage','createSignedUrl','Shared moment media is readable by event members only.'],
+ ['storage','phone2','Photo shows','The URL works for a short time and then expires.']]},
+{g:'Moments',id:'voice',t:'Post a voice note',b:'Transcript + embedding',st:[
+ ['phone','phone','Record','iPhone records audio/mp4, Chrome records webm.'],
+ ['phone','storage','Upload clip','Private voice bucket, my folder only.'],
+ ['phone','api','Insert moment','Kind voice, with media_path.'],
+ ['db','queue','Trigger: voice_jobs','The insert trigger sends a pgmq message to voice_jobs.'],
+ ['cron','fn','Every 15 s: voice-index','pg_cron calls the function with x-cron-secret; it reads up to 3 jobs.'],
+ ['fn','storage','Download clip','The function reads the private file with the service role.'],
+ ['fn','gemini','Transcribe','Gemini Flash keeps the original language and adds [English: ...]. A 429 or 503 leaves the job in the queue to retry.'],
+ ['fn','gemini','Embed transcript','gemini-embedding-2 turns the transcript into 768 numbers.'],
+ ['fn','vector','Store embedding','moments.embedding, vector(768) with an HNSW index.'],
+ ['fn','db','Transcript saved','moments.transcript is set; a trigger sends it on to graph_jobs.'],
+ ['db','realtime','Change event','The update goes out to members.'],
+ ['realtime','phone','Transcript appears','Under the clip on the timeline. Ask AI can now find it by meaning.']]},
+{g:'AI',id:'ask',t:'Ask AI',b:'Search by meaning + Claude',st:[
+ ['phone','fn','ask-ai(question)','The call carries the user JWT.'],
+ ['fn','auth','Who is asking?','The function reads the user from the JWT.'],
+ ['fn','db','Rate limit','Counts this user\'s asks in the last hour; 20 is the limit.'],
+ ['fn','gemini','Embed the question','gemini-embedding-2, same as the moments.'],
+ ['fn','vector','rpc match_moments(q, n)','Called as the user (invoker), so RLS shows only moments this person may see.'],
+ ['fn','claude','Write the answer','Claude for the one GitHub login in AI_FULL_GITHUB; everyone else gets a Gemini Flash answer.'],
+ ['fn','db','Save the ask','asks row: question, answer, mode, clips. Newest first.'],
+ ['fn','phone','Answer','Matching voice notes fold under the answer. An English question can find a Tamil note.']]},
+{g:'People',id:'meet',t:'Meet someone',b:'Badge QR + Hold together',st:[
+ ['phone','api','rpc new_badge_code(p_event)','A one-time code that expires in 40 s, drawn as a QR.'],
+ ['phone2','api','rpc redeem_badge(p_code)','The other person scans; the function checks the code and returns my profile.'],
+ ['api','db','Code used once','badge_codes is marked used; a connections row (how = badge) is written.'],
+ ['phone','realtime','Hold together','Both press and hold; Presence on the private room:<id> topic shows both holding.'],
+ ['phone2','realtime','Both holding','rpc hold_pair(p_other, p_event) confirms it; a Broadcast tells the other phone.'],
+ ['db','realtime','Change event','connections is in the publication.'],
+ ['realtime','phone','People I met +1','Both phones show the new connection.']]},
+{g:'Safety',id:'chaos',t:'Chaos monkey',b:'What gets blocked, and where',st:[
+ ['phone2','api','Read someone\'s private moments','A select with another user\'s id.'],
+ ['api','rls','Blocked: 0 rows','RLS filters them out. No error, just nothing.',1],
+ ['phone2','storage','Open a private photo path','Guessing the file path of someone else\'s photo.'],
+ ['storage','phone2','Blocked: no signed URL','Not allowed, so no URL; the bucket is private.',1],
+ ['phone2','api','Reuse an old badge code','A screenshot of a QR from a minute ago.'],
+ ['api','phone2','Blocked: code expired','redeem_badge accepts a code once and only for 40 s.',1],
+ ['phone2','fn','Ask AI 50 times','Trying to run up the AI bill.'],
+ ['fn','phone2','Blocked: rate limit','ask-ai stops at 20 asks an hour.',1],
+ ['phone2','fn','Call github-sync directly','Without the cron secret.'],
+ ['fn','phone2','Blocked: 401','check_cron_secret() says no; only Cron has the secret from Vault.',1],
+ ['phone2','realtime','Join another event\'s channel','Listening to a private event:<id> Broadcast.'],
+ ['realtime','phone2','Blocked: not a member','The realtime.messages policy refuses.',1]]},
+{g:'Finish',id:'submit',t:'Submit and memory',b:'Sponsors + memory PNG',st:[
+ ['phone','phone','I submitted','A toggle on the Live tab, kept on the phone.'],
+ ['phone','api','Sponsors and perks','Sample sponsors and their offers, read from the sponsors table.'],
+ ['phone','fn','make-memory','The phone asks for its memory of the night.'],
+ ['fn','db','Read my night','My moments, check-in time and the people I met.'],
+ ['fn','db','Memory saved','A memories row with the story: top moments and counts.'],
+ ['fn','phone','Story comes back','The memory card opens full screen.'],
+ ['phone','phone','Save or share PNG','The card is drawn as a PNG on the phone itself.']]}
+];
+
+const $=id=>document.getElementById(id);
+const svg=$('map'),NS='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fill=s=>s.replace(/\{ref\}/g,'<project>');
+const KIND={now:'Right away',bg:'Background',push:'Pushed'};
+S.forEach(s=>{let bg=false;s.st.forEach(t=>{const f=t[0];if(f==='cron')bg=true;if(N[f].z==='app')bg=false;t[5]=(f==='realtime'||(f==='db'&&t[1]==='realtime'))?'push':bg?'bg':'now'})});
+const c=k=>{const n=N[k];return[n.x+W/2,n.y+H/2]};
+function clip(k,tx,ty){const[cx,cy]=c(k),dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,cy];const s=Math.min((W/2+3)/Math.abs(dx||1e-9),(H/2+3)/Math.abs(dy||1e-9));return[cx+dx*s,cy+dy*s]}
+function path(a,b){const[ax,ay]=c(a),[bx,by]=c(b),mx=(ax+bx)/2,my=(ay+by)/2,dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy),o=Math.min(40,L*.12),qx=mx-dy/L*o,qy=my+dx/L*o;const[sx,sy]=clip(a,qx,qy),[ex,ey]=clip(b,qx,qy);return{d:`M${sx},${sy} Q${qx},${qy} ${ex},${ey}`,lx:(sx+2*qx+ex)/4,ly:(sy+2*qy+ey)/4}}
+function base(){
+ let h=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker></defs>`;
+ for(const[k,z]of Object.entries(Z)){const lx=k==='sb'?z.x+36:z.x+14;h+=`<rect class="zone" x="${z.x}" y="18" width="${z.w}" height="510" rx="14" fill="var(${z.f})" stroke="var(${z.k})" stroke-opacity=".5"/>${k==='sb'?`<g style="--k:var(--sb)">${icon('logo',z.x+12,28,18)}</g>`:''}<text class="zl" x="${lx}" y="42" fill="var(${z.k})">${z.l}</text>`}
+ h+='<g id="edges"></g>';
+ for(const[k,n]of Object.entries(N))h+=`<g class="node" id="n-${k}" data-k="${k}" tabindex="0" role="button" aria-label="${esc(n.n)}" style="--k:var(${Z[n.z].k})"><rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="10"/>${icon(k,n.x+10,n.y+19,24)}<text class="nm" x="${n.x+42}" y="${n.y+26}">${esc(n.n)}</text><text class="sb" x="${n.x+42}" y="${n.y+46}">${esc(n.s)}</text></g>`;
+ h+='<g id="top"></g>';svg.innerHTML=h;
+}
+let sc=0,i=-1,playing=false,timer=0,raf=0,pick=null;
+const speed=()=>+$('spd').value;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function nav(){const gs=[];S.forEach((s,k)=>{let g=gs.find(x=>x.g===s.g);if(!g)gs.push(g={g:s.g,b:[]});g.b.push(`<button data-s="${k}" aria-current="${k===sc}" title="${esc(s.b)}"><b>${k+1}</b>${esc(s.t)}</button>`)});$('nav').innerHTML=gs.map(g=>`<div class="grp"><span>${g.g}</span>${g.b.join('')}</div>`).join('')}
+function inScene(){const set=new Set();S[sc].st.forEach(t=>{set.add(t[0]);set.add(t[1])});return set}
+function list(){const s=S[sc];$('st').textContent=`${s.t}: ${s.st.length} steps`;$('steps').innerHTML=s.st.map((t,k)=>`<li class="${k===i?'cur':''} ${k<i?'past':''} ${t[4]?'bad':''}"><button data-i="${k}"><span class="k">${k+1}</span><span><span class="t">${esc(fill(t[2]))}</span><span class="hop">${N[t[0]].n} → ${N[t[1]].n}</span></span><span class="tag ${t[5]}">${KIND[t[5]]}</span></button></li>`).join('');const cur=$('steps').querySelector('li.cur');if(cur){const L=$('steps');const top=cur.offsetTop-L.offsetTop;if(top<L.scrollTop||top+cur.offsetHeight>L.scrollTop+L.clientHeight)L.scrollTop=top-L.clientHeight/3}}
+function edges(){const s=S[sc];let h='';s.st.forEach((t,k)=>{if(t[0]===t[1])return;const p=path(t[0],t[1]);h+=`<path id="e${k}" class="e ${t[5]} ${k<i?'done':''} ${k===i?'cur':''} ${k===i&&t[4]?'bad':''}" d="${p.d}" marker-end="url(#ar)"/>`});svg.querySelector('#edges').innerHTML=h}
+function paint(){
+ const s=S[sc],inS=inScene(),touched=new Set();s.st.slice(0,Math.max(i,0)).forEach(t=>{touched.add(t[0]);touched.add(t[1])});
+ for(const k in N){const g=$('n-'+k);g.classList.toggle('used',touched.has(k));g.classList.toggle('off',!inS.has(k)&&k!==pick);g.classList.remove('on','blk');g.classList.toggle('pick',k===pick)}
+ edges();list();const top=svg.querySelector('#top');top.innerHTML='';
+ if(i<0){$('cn').textContent=`${s.t} · ${s.st.length} steps`;$('ch').textContent=s.b;$('ch').className='';$('cp').textContent='Press Play or Space, or step with the arrow keys.';return}
+ const t=s.st[i];$('cn').textContent=`Step ${i+1} of ${s.st.length} · ${KIND[t[5]]}`;$('ch').textContent=fill(t[2]);$('ch').className=t[4]?'bad':'';$('cp').textContent=fill(t[3]);
+ $('n-'+t[0]).classList.add('on');$('n-'+t[1]).classList.add(t[4]?'blk':'on');
+ if(t[0]===t[1])ping(t[0]);else{const p=path(t[0],t[1]);const tx=document.createElementNS(NS,'text');tx.setAttribute('class','el'+(t[4]?' bad':''));tx.setAttribute('x',p.lx);tx.setAttribute('y',p.ly-6);tx.setAttribute('text-anchor','middle');tx.textContent=(t[4]?'✕ ':'')+fill(t[2]).slice(0,34);top.appendChild(tx);animate(t)}
+}
+function ping(k,bad){const n=N[k],r=document.createElementNS(NS,'rect');r.setAttribute('x',n.x);r.setAttribute('y',n.y);r.setAttribute('width',W);r.setAttribute('height',H);r.setAttribute('rx',10);r.setAttribute('class','ping'+(bad?' bad':''));r.style.setProperty('--k',`var(${Z[n.z].k})`);svg.querySelector('#top').appendChild(r);setTimeout(()=>r.remove(),1000)}
+function animate(t){cancelAnimationFrame(raf);const el=svg.querySelector('#e'+i);if(!el||reduce){ping(t[1],t[4]);return}const L=el.getTotalLength(),g=document.createElementNS(NS,'g');if(t[4])g.setAttribute('class','bad');g.innerHTML='<circle class="halo" r="15"/>'+[5,4,3,2].map((r,k)=>`<circle class="trail" r="${r}" opacity="${.5-k*.1}"/>`).join('')+'<circle class="tok" r="7"/>';svg.querySelector('#top').appendChild(g);const cs=[...g.children],dur=(t[5]==='bg'?1700:1300)/speed(),t0=performance.now();ping(t[0]);const f=now=>{const u=Math.min(1,(now-t0)/dur),e=u<.5?2*u*u:1-(-2*u+2)**2/2;cs.forEach((c,k)=>{const lag=k===0||k===cs.length-1?0:k*.035,pt=el.getPointAtLength(L*Math.max(0,e-lag));c.setAttribute('cx',pt.x);c.setAttribute('cy',pt.y)});if(u<1)raf=requestAnimationFrame(f);else{g.remove();ping(t[1],t[4])}};raf=requestAnimationFrame(f)}
+function go(k){clearTimeout(timer);i=Math.max(-1,Math.min(k,S[sc].st.length-1));paint();if(playing){if(i>=S[sc].st.length-1){if($('auto').checked){timer=setTimeout(()=>{choose((sc+1)%S.length);start()},3200/speed())}else stop();return}timer=setTimeout(()=>go(i+1),2900/speed())}}
+function start(){playing=true;$('play').textContent='Pause';go(i>=S[sc].st.length-1?0:i+1)}
+function stop(){playing=false;clearTimeout(timer);$('play').textContent=i>=S[sc].st.length-1?'Replay':'Play'}
+function choose(k,keep){sc=(k+S.length)%S.length;stop();i=-1;nav();paint();$('play').textContent='Play';if(!keep)try{history.replaceState(null,'','#'+S[sc].id)}catch(e){}}
+function info(k){pick=pick===k?null:k;paint();const el=$('info');if(!pick){el.hidden=true;return}const n=N[k],ins=S.filter(s=>s.st.some(t=>t[0]===k||t[1]===k)).map(s=>s.t);el.innerHTML=`<button aria-label="Close">×</button><h4>${esc(n.n)}</h4><p>${esc(n.d)}</p><p>Used in: ${ins.map(esc).join(', ')||'none'}</p>`;const right=n.x<530;el.style.left=right?'auto':'16px';el.style.right=right?'16px':'auto';el.hidden=false;el.querySelector('button').onclick=()=>info(pick)}
+function present(on){on=on??!document.body.classList.contains('present');document.body.classList.toggle('present',on);$('pres').textContent=on?'Exit':'Present';try{if(on&&!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});if(!on&&document.fullscreenElement)document.exitFullscreen?.().catch(()=>{})}catch(e){}}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(b)choose(+b.dataset.s)});
+$('steps').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b){stop();go(+b.dataset.i)}});
+$('play').addEventListener('click',()=>{if(playing){stop();return}start()});
+$('next').addEventListener('click',()=>{stop();go(i+1)});
+$('prev').addEventListener('click',()=>{stop();go(i-1)});
+$('pres').addEventListener('click',()=>present());
+svg.addEventListener('click',e=>{const g=e.target.closest('.node');if(g)info(g.dataset.k)});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.node');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();info(g.dataset.k)}});
+document.addEventListener('keydown',e=>{const tg=e.target.closest?e.target:document.body;if(tg.closest('input,select')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key;
+ if(k===' '&&!tg.closest('button')){e.preventDefault();playing?stop():start()}
+ else if(k==='ArrowRight'){e.preventDefault();stop();go(i+1)}
+ else if(k==='ArrowLeft'){e.preventDefault();stop();go(i-1)}
+ else if(k===']')choose(sc+1);else if(k==='[')choose(sc-1);
+ else if(/^[1-9]$/.test(k)&&+k<=S.length)choose(+k-1);
+ else if(k==='f'||k==='F')present();
+ else if(k==='Escape'){if(pick)info(pick);else if(document.body.classList.contains('present'))present(false)}});
+function fromHash(){const k=S.findIndex(s=>'#'+s.id===location.hash);choose(k<0?0:k,true)}
+addEventListener('hashchange',fromHash);
+base();fromHash();
+setTimeout(()=>{if(!playing&&i<0)start()},900);
+}
+</script>
+</body>
+</html>
