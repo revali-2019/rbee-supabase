@@ -2,9 +2,11 @@
 
 Hackathon Diary is a Vite + React app on Vercel. Supabase does everything else: Auth, Postgres, Storage, Realtime, Edge Functions, Cron and Queues.
 
-Items marked "(in progress)" were being built when this page was written.
+All parts below are live.
 
 ## Flow
+
+Interactive version: https://rbee-supabase.vercel.app/flow (prepared before the build as an explainer, updated to match what shipped).
 
 ```mermaid
 flowchart LR
@@ -37,18 +39,18 @@ flowchart LR
   Phone -->|ask| EF
 ```
 
-## Life of a voice note (in progress)
+## Life of a voice note
 
 1. You tap record and stop. The phone uploads the clip to the private `voice` bucket under `<your user id>/`.
 2. The app inserts a `moments` row with `kind = voice` and the file path.
 3. A trigger puts a job on the `voice_jobs` queue.
 4. Cron calls `voice-index` every 15 s. It checks the cron secret, then reads the queue.
-5. `voice-index` downloads the clip and asks Gemini for a transcript and a 768-dim embedding.
-6. It saves `transcript` and `embedding` on the moment, then deletes the job. If Gemini is busy, the job stays and retries.
+5. `voice-index` downloads the clip and asks Gemini for a transcript and a 768-dim embedding. Free-tier quotas are per model, so on a 429 or 503 it tries the next Gemini model in its list.
+6. It saves `transcript` and `embedding` on the moment, then deletes the job. If every model is busy, the job stays in the queue and comes back after the 90 s visibility timeout.
 7. Setting the transcript queues a `graph_jobs` job, so the Memory graph picks it up.
 8. Realtime sends the updated row to your phone. The transcript appears in the Diary.
 
-## Life of a commit (in progress)
+## Life of a commit
 
 1. You link GitHub and pick a repo. It is saved in `repos`.
 2. Cron calls `github-sync` every minute.
@@ -85,8 +87,8 @@ Private channels call `supabase.realtime.setAuth()` first and use `{ config: { p
 
 | Function | Called by | Does | Status |
 |---|---|---|---|
-| `ask-ai` | Browser | Answers questions about your night; Claude for the gated login, basic answers for others; saves to `asks`. | (in progress) |
-| `voice-index` | Cron, 15 s | Transcript + embedding for voice notes. | (in progress) |
-| `graph-index` | Cron, 10 s | Extracts topics, tools and "stuck on" from moments; merges look-alikes; writes `graph_links`. | (in progress) |
-| `github-sync` | Cron, 1 min | Turns new commits into moments. | (in progress) |
-| `make-memory` | Browser | Builds your memory story card for the night. | (in progress) |
+| `ask-ai` | Browser | Answers questions about your night from your moments (search by meaning). Claude answers only for the `AI_FULL_GITHUB` login; everyone else gets a Gemini Flash answer, or a template if Gemini is busy. Limit 20 asks an hour. Saves to `asks`. | Live |
+| `voice-index` | Cron, 15 s | Transcript + embedding for voice notes. Falls back across Gemini models on 429/503. | Live |
+| `graph-index` | Cron, 10 s | Extracts topics, tools and "stuck on" from moments; merges look-alikes by embedding; writes `graph_links`. Falls back across Gemini models. | Live |
+| `github-sync` | Cron, 1 min | Turns new commits into moments. | Live |
+| `make-memory` | Browser | Builds your story of the night from your moments and saves it in `memories`. Claude writes it for the `AI_FULL_GITHUB` login; others get a template story. The app draws the card and saves or shares it as a PNG. | Live |
