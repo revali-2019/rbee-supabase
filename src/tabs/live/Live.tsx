@@ -57,6 +57,10 @@ export default function Live() {
   const pick = (v: View) => { setView(v); track('live_view', { v }) }
   return (
     <section className="tab live">
+      <a className="card lv-flow" href="/flow/" target="_blank" rel="noopener" onClick={() => track('open_flow')}>
+        <span className="lv-flow-ic grad">▶</span>
+        <span><b>See how it works</b><small>Interactive tour: every tap, step by step through Supabase</small></span>
+      </a>
       <div className="lv-seg" role="tablist">
         {([['share', 'Share'], ['live', 'Live now'], ['supabase', 'Supabase']] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={view === id} className={view === id ? 'on' : ''} onClick={() => pick(id)}>{label}</button>
@@ -197,10 +201,6 @@ function SupabaseView({ stats }: { stats: Stats | null }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
     <>
-      <a className="card lv-flow" href="/flow/" target="_blank" rel="noopener" onClick={() => track('open_flow')}>
-        <span className="lv-flow-ic grad">▶</span>
-        <span><b>See how it works</b><small>Interactive tour: every tap, step by step through Supabase</small></span>
-      </a>
       <div className="card">
         <h3>What's running on Supabase</h3>
         <ul className="prods">
