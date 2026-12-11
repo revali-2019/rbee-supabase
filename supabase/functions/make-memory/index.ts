@@ -34,7 +34,8 @@ Deno.serve(async req => {
         .order('created_at').limit(500),
       admin.from('connections').select('other_id', { count: 'exact', head: true }).eq('user_id', uid).eq('event_id', event_id),
     ])
-    const moments = ((ms ?? []) as M[]).filter(m => m.kind !== 'checkin')
+    const windowStart = ev?.starts_at ? new Date(ev.starts_at).getTime() - 2 * 3600e3 : 0
+    const moments = ((ms ?? []) as M[]).filter(m => m.kind !== 'checkin' && new Date(m.created_at).getTime() >= windowStart)
     if (!moments.length) return json({ error: 'Add a moment first' }, 400)
 
     const n = (k: string) => moments.filter(m => m.kind === k).length
@@ -65,21 +66,36 @@ Deno.serve(async req => {
     const key = Deno.env.get('ANTHROPIC_API_KEY')
     if (key && full && prof?.github_login && prof.github_login.toLowerCase() === full.toLowerCase()) {
       try {
-        const diary = moments.slice(-80).map(m => `${t(m.created_at)} [${m.kind}] ${label(m)}${m.body && m.body !== m.title ? ' — ' + m.body.slice(0, 200) : ''}`).join('\n')
-        const r = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({
-            model: 'claude-sonnet-4-5', max_tokens: 400,
-            system: 'You write a short, warm, first-person recap of one hackathon night from a builder\'s diary. Use only facts in the diary. Reply with JSON only: {"title": string (max 8 words), "lines": [3 or 4 short sentences, each under 20 words]}.',
-            messages: [{ role: 'user', content: `Event: ${eventName}\nDiary:\n${diary}` }],
-          }),
-        })
-        const out = await r.json()
-        const text: string = out?.content?.[0]?.text ?? ''
-        const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
-        if (j.title && Array.isArray(j.lines) && j.lines.length) {
-          title = String(j.title); lines = j.lines.slice(0, 4).map(String); built_with_claude = true
+        const line = (m: M) => {
+          let x = `${t(m.created_at)} [${m.kind}] ${label(m)}`
+          if (m.kind === 'voice' && m.transcript) x += ` — said: "${m.transcript.slice(0, 300)}"`
+          else if (m.body && m.body !== m.title) x += ` — ${m.body.split('\n')[0].slice(0, 160)}`
+          return x
+        }
+        const diary = moments.slice(-90).map(line).join('\n')
+        const facts = `Counts: ${counts.commits} commits, ${counts.photos} photos, ${counts.voice} voice notes, ${counts.notes + counts.milestones + counts.prompts} notes/milestones/prompts, met ${counts.people} people.`
+        const system = 'You write a vivid, warm, first-person recap of ONE hackathon night from a builder\'s diary, for a shareable memory card. ' +
+          'Use only facts in the diary (commit messages show what was built; voice notes show the mood). Name concrete things that were built. ' +
+          'No hashtags, no emojis, no invented names. Reply with JSON only: {"title": string (max 8 words, punchy), "lines": [4 sentences, each under 22 words: the start, what got built, a human moment, how it ended]}.'
+        for (const model of ['claude-sonnet-4-5', 'claude-haiku-4-5']) {
+          try {
+            const r = await fetch('https://api.anthropic.com/v1/messages', {
+              method: 'POST',
+              headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+              body: JSON.stringify({ model, max_tokens: 600, system, messages: [{ role: 'user', content: `Event: ${eventName}\n${facts}\nDiary (time [kind] text):\n${diary}` }] }),
+              signal: AbortSignal.timeout(40000),
+            })
+            const out = await r.json()
+            if (!r.ok) { console.error('claude', model, r.status, JSON.stringify(out).slice(0, 200)); continue }
+            const text: string = (out?.content ?? []).map((c: { text?: string }) => c.text ?? '').join('')
+            const a = text.indexOf('{'), b = text.lastIndexOf('}')
+            if (a < 0 || b <= a) { console.error('claude no json', model, text.slice(0, 200)); continue }
+            const j = JSON.parse(text.slice(a, b + 1))
+            if (j.title && Array.isArray(j.lines) && j.lines.length) {
+              title = String(j.title); lines = j.lines.slice(0, 4).map(String); built_with_claude = true
+              break
+            }
+          } catch (e) { console.error('claude try failed', model, String(e)) }
         }
       } catch (e) { console.error('claude failed, using template', e) }
     }
