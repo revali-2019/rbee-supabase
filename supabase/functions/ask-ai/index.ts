@@ -4,6 +4,19 @@
 // 20 asks per user per hour. Saved in asks (service role) with the voice/photo moments the answer used.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
+// Pick current Claude models from the API (retired ids 404): newest Sonnet first, then Haiku.
+let claudeModels: string[] | null = null
+async function pickModels(key: string): Promise<string[]> {
+  if (claudeModels) return claudeModels
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/models?limit=50', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } })
+    const ids: string[] = ((await r.json())?.data ?? []).map((m: { id: string }) => m.id)
+    const sonnet = ids.filter(i => i.includes('sonnet')), haiku = ids.filter(i => i.includes('haiku'))
+    if (sonnet.length || haiku.length) claudeModels = [...sonnet.slice(0, 1), ...haiku.slice(0, 1)]
+  } catch (e) { console.error('models list failed', String(e)) }
+  return claudeModels ?? ['claude-haiku-4-5']
+}
+
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const GKEY = Deno.env.get('GEMINI_API_KEY') ?? ''
@@ -60,7 +73,7 @@ async function gemini(system: string, user: string): Promise<string | null> {
 }
 
 async function claude(system: string, user: string): Promise<string | null> {
-  for (const model of ['claude-sonnet-4-5', 'claude-haiku-4-5']) {
+  for (const model of await pickModels(Deno.env.get('ANTHROPIC_API_KEY')!)) {
     try {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST', headers: { 'x-api-key': AKEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },

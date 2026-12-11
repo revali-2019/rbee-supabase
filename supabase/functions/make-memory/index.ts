@@ -2,6 +2,19 @@
 // Claude writes the story only for AI_FULL_GITHUB; everyone else gets a template story.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
+// Pick current Claude models from the API (retired ids 404): newest Sonnet first, then Haiku.
+let claudeModels: string[] | null = null
+async function pickModels(key: string): Promise<string[]> {
+  if (claudeModels) return claudeModels
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/models?limit=50', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } })
+    const ids: string[] = ((await r.json())?.data ?? []).map((m: { id: string }) => m.id)
+    const sonnet = ids.filter(i => i.includes('sonnet')), haiku = ids.filter(i => i.includes('haiku'))
+    if (sonnet.length || haiku.length) claudeModels = [...sonnet.slice(0, 1), ...haiku.slice(0, 1)]
+  } catch (e) { console.error('models list failed', String(e)) }
+  return claudeModels ?? ['claude-haiku-4-5']
+}
+
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -44,7 +57,7 @@ Deno.serve(async req => {
       notes: n('note'), milestones: n('milestone'), prompts: n('prompt'), people: people ?? 0,
     }
     const label = (m: M) => (m.title || m.transcript || m.body || m.kind).slice(0, 90)
-    const top_moments = [...moments].sort((a, b) => (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || +new Date(b.created_at) - +new Date(a.created_at))
+    let top_moments = [...moments].sort((a, b) => (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || +new Date(b.created_at) - +new Date(a.created_at))
       .slice(0, 5).map(m => ({ kind: m.kind, title: label(m), at: m.created_at }))
     const first = moments[0], last = moments[moments.length - 1]
     const t = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })
@@ -76,8 +89,10 @@ Deno.serve(async req => {
         const facts = `Counts: ${counts.commits} commits, ${counts.photos} photos, ${counts.voice} voice notes, ${counts.notes + counts.milestones + counts.prompts} notes/milestones/prompts, met ${counts.people} people.`
         const system = 'You write a vivid, warm, first-person recap of ONE hackathon night from a builder\'s diary, for a shareable memory card. ' +
           'Use only facts in the diary (commit messages show what was built; voice notes show the mood). Name concrete things that were built. ' +
-          'No hashtags, no emojis, no invented names. Reply with JSON only: {"title": string (max 8 words, punchy), "lines": [4 sentences, each under 22 words: the start, what got built, a human moment, how it ended]}.'
-        for (const model of ['claude-sonnet-4-5', 'claude-haiku-4-5']) {
+          'Never name or describe other people (no names, no headcounts); the builder is the only person in the story. No hashtags, no emojis. ' +
+          'Reply with JSON only: {"title": string (max 8 words, punchy), "lines": [4 sentences, each under 22 words: the start, what got built, the hardest or proudest moment, how it ended], ' +
+          '"highlights": [3 to 5 items, each under 9 words, concrete things built or shipped tonight, from the commits]}.'
+        for (const model of await pickModels(key)) {
           try {
             const r = await fetch('https://api.anthropic.com/v1/messages', {
               method: 'POST',
@@ -93,6 +108,8 @@ Deno.serve(async req => {
             const j = JSON.parse(text.slice(a, b + 1))
             if (j.title && Array.isArray(j.lines) && j.lines.length) {
               title = String(j.title); lines = j.lines.slice(0, 4).map(String); built_with_claude = true
+              if (Array.isArray(j.highlights) && j.highlights.length)
+                top_moments = j.highlights.slice(0, 5).map((h: unknown) => ({ kind: 'milestone', title: String(h).slice(0, 80), at: last.created_at }))
               break
             }
           } catch (e) { console.error('claude try failed', model, String(e)) }
