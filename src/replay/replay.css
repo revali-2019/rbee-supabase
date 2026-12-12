@@ -328,3 +328,29 @@
 .rp-flow:hover{text-decoration:underline}
 .rp-when{display:flex;gap:10px;align-items:center}
 .rp-when .rp-status{border:0;background:none;padding:0;font-size:9.5px;line-height:1.35;letter-spacing:.12em;color:var(--mid);white-space:nowrap}
+
+/* Phone landing: the night in a phone-sized card */
+.rp-mini{--paper:#f7f6f2;--hi:#fff;--lo:#ecebe5;--lo2:#e2e0d8;--line:#dedbd3;--ink:#17171b;--mid:#6e6d72;--faint:#a8a6a0;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;--serif:"Instrument Serif",Georgia,serif;
+  width:100%;color:var(--ink);text-align:left;color-scheme:light}
+.mini-screen{position:relative;height:min(380px,48dvh);border-radius:22px;overflow:hidden;background:#fff;border:1px solid var(--line);box-shadow:0 18px 40px -24px rgba(23,23,27,.35)}
+.rp-mini .phone{--ph:100%;height:100%;width:100%;border:0;border-radius:0;display:flex;flex-direction:column}
+.rp-mini .phone::before,.rp-mini .phone::after{display:none}
+.rp-mini .ph-top{padding:12px 14px 8px}
+.rp-mini .ph-over{inset:84px 0 58px}
+.rp-mini .ph-bar{height:58px;padding-bottom:4px}
+.rp-mini .wrapped{position:absolute;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none;padding:16px 18px 18px}
+.rp-mini .wrapped .st h3{font-size:36px}
+.mini-end{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;background:var(--paper);animation:invin .8s ease-out}
+.mini-end .rp-mono{font-size:10.5px;color:var(--mid);margin:0}
+.mini-end b{font-family:var(--serif);font-weight:400;font-size:40px;line-height:1}
+.mini-end em{background:linear-gradient(135deg,var(--a1),var(--a2));-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.06em}
+.mini-end small{color:var(--mid);font-size:14px}
+.mini-cap{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;padding:10px 4px 6px;min-height:46px;animation:stin .4s ease-out}
+.mini-cap .rp-mono{font-size:10px;color:var(--a2);border:1px solid color-mix(in srgb,var(--a2) 35%,transparent);border-radius:999px;padding:1px 7px}
+.mini-cap b{font-size:15px}
+.mini-cap small{flex-basis:100%;font:600 11px var(--mono);letter-spacing:.06em;color:var(--mid);text-transform:uppercase}
+.mini-prog{height:3px;border-radius:2px;background:var(--lo);overflow:hidden}
+.mini-prog span{display:block;height:100%;background:linear-gradient(90deg,var(--a1),var(--a2))}
+.rp-mini .ph-over{overflow:hidden}
+.rp-mini .ph-over>.sc{transform:scale(.86);transform-origin:top center;margin-bottom:-14%}

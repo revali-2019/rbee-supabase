@@ -12,7 +12,7 @@ import Events from './tabs/events/Events'
 import { EventClock } from './tabs/events/EventClock'
 import { countLocal } from './lib/local'
 import { isSample } from './lib/sample'
-import ReplayHero from './replay/Replay'
+import ReplayHero, { MiniReplay } from './replay/Replay'
 
 export type Tab = 'diary' | 'ask' | 'people' | 'live'
 
@@ -28,10 +28,10 @@ function Root() {
 }
 
 const features = [
-  ['Moments, live', 'Notes, photos and voice in one timeline'],
+  ['Moments, live', 'Notes, photos, voice and commits on one timeline'],
   ['Commits come in by themselves', 'Your repo writes the diary with you'],
-  ['Ask AI about your night', 'Search by meaning, even across languages'],
-  ['People you met', 'Scan a badge, keep the connection'],
+  ['Ask AI about your night', 'Search your moments by meaning, in any language'],
+  ['People you met', 'Scan a badge or hold phones together. Same repo or co-author? Connected.'],
 ]
 
 function Landing() {
@@ -61,14 +61,12 @@ function Landing() {
   </>} />
   return (
     <main className="landing">
+      <nav className="ld-nav"><a href="/flow/index.html">Under the hood</a><a href="https://github.com/revali-2019/rbee-supabase" aria-label="Source code on GitHub"><Icon name="github" size={16} />GitHub</a></nav>
       <img className="logo" src="/favicon.svg" alt="Hackathon Diary" />
       <h1>Hackathon <span>Diary</span></h1>
-      <p className="tag">Your hackathon, replayed as your portfolio.</p>
-      <ul className="feats">
-        {features.map(([t, s]) => (
-          <li key={t}><span className="dot grad" /><span><b>{t}</b><small>{s}</small></span></li>
-        ))}
-      </ul>
+      <p className="tag">You build. It keeps the diary.</p>
+      <p className="ld-sub">Notes, photos, voice and commits become <b>moments</b> on one live timeline, then a story of your night.</p>
+      <MiniReplay />
       <button className="btn grad" onClick={go} disabled={busy}>{busy ? 'Opening your diary…' : 'Start my diary'}</button>
       <p className="muted small onphone">No account needed. A guest diary stays on this phone, with a Sample night to try everything.</p>
       <div className="row2">
@@ -76,10 +74,14 @@ function Landing() {
         <button className="btn ghost" onClick={faceId} disabled={busy}><Icon name="faceid" size={20} /> Face ID</button>
       </div>
       {err && <p className="err">{err}</p>}
+      <ul className="feats">
+        {features.map(([t, s]) => (
+          <li key={t}><span className="dot grad" /><span><b>{t}</b><small>{s}</small></span></li>
+        ))}
+      </ul>
       <p className="foot">Keep your diary with GitHub to save it online, check in to real events, meet people and ask AI. Come back with Face ID.<br />
         Built live with Claude Code at Supabase Builder Day NYC · by{' '}
-        <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a><br />
-        <a href="/flow/index.html">Under the hood: the flow on Supabase →</a></p>
+        <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a></p>
     </main>
   )
 }

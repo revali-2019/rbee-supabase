@@ -366,6 +366,30 @@ function useLoop() {
   return { t, setT, pausedRef }
 }
 
+// Phone landing (under 1000 px): the same night in a phone-sized card. No room; the screen you hold already is the phone.
+// The diary fills step by step, then the memory story plays, then a short "your night, kept" card before it loops.
+export function MiniReplay() {
+  const { t } = useLoop()
+  const beat = [...BEATS].reverse().find(b => b.at <= t) ?? null
+  const n = BEATS.filter(b => b.diary).length
+  const story = t >= STORY[0] && t < STORY[1] + 0.8
+  return (
+    <div className="rp-mini" aria-label="A sample night, replayed">
+      <div className="mini-screen">
+        {story ? <Story t={t} />
+          : t >= STORY[1] ? <div className="mini-end"><p className="rp-mono">90 minutes · {n} moments · 5 people</p><b>Your night, <em>kept.</em></b><small>Yours starts with one tap.</small></div>
+          : <Phone t={t} beat={beat} />}
+      </div>
+      <div className="mini-cap" key={beat?.at ?? -1}>
+        <span className="rp-mono">{story || t >= STORY[1] ? 'Memory' : 'You'}</span>
+        <b>{story || t >= STORY[1] ? 'Your moments become a story' : beat?.action ?? 'Walk in'}</b>
+        {!story && t < STORY[1] && beat && <small>{beat.products.join(' · ')}</small>}
+      </div>
+      <div className="mini-prog"><span style={{ width: `${(t / LOOP) * 100}%` }} /></div>
+    </div>
+  )
+}
+
 export default function ReplayHero({ onStart, busy, actions }: { onStart: () => void; busy: boolean; actions: ReactNode }) {
   const { t, setT, pausedRef } = useLoop()
   const beat = [...BEATS].reverse().find(b => b.at <= t) ?? null
