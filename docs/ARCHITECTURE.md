@@ -80,7 +80,7 @@ Guests keep their diary on the phone (IndexedDB): no account, no Supabase calls.
 |---|---|---|
 | `moments` | Postgres changes | New and updated moments for the Diary timeline. |
 | `graph_links` | Postgres changes | Refreshes the Memory graph. |
-| `connections` | Postgres changes | People you met. |
+| `connections` | Postgres changes | People you met: Meet badge, Hold together, or same repo in the same event (trigger `repo_connect` on commit moments). |
 | `event_members` | Postgres changes | Who checked in. |
 | `event:<event_id>` | Private Broadcast | Cron sends `mark` `{label, at}` for the event clock. |
 | `room:<event_id>` | Private Presence + Broadcast | Who is here now; Hold together pairing. Members can send. |

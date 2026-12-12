@@ -237,7 +237,8 @@ const S=[
  ['fn','db','Commit moments','Saved as moments of kind commit; unique (user_id, sha) means no duplicates.'],
  ['db','realtime','Change event','The moments table is in the Realtime publication.'],
  ['realtime','phone','Timeline grows','Commits appear on the timeline without anyone posting them.'],
- ['db','queue','Trigger: graph job','Commit text goes to graph_jobs, so the memory graph learns from it too.']]},
+ ['db','queue','Trigger: graph job','Commit text goes to graph_jobs, so the memory graph learns from it too.'],
+ ['db','db','Same repo? Connected','Trigger repo_connect: anyone else in this event with commits on the same repo is connected to you, both ways (connections.how = repo). Co-authors in commit messages show as "Built with".']]},
 {g:'Event',id:'broadcast',t:'Event clock',b:'Clock marks to members',st:[
  ['host','api','rpc start_clock(p_event, p_minutes)','Host only. Sets events.clock_started_at.'],
  ['api','db','Marks scheduled','Rows in event_marks: label and time, for example "30 min left".'],
