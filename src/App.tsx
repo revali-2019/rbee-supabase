@@ -12,6 +12,7 @@ import Events from './tabs/events/Events'
 import { EventClock } from './tabs/events/EventClock'
 import { countLocal } from './lib/local'
 import { isSample } from './lib/sample'
+import ReplayHero from './replay/Replay'
 
 export type Tab = 'diary' | 'ask' | 'people' | 'live'
 
@@ -48,6 +49,16 @@ function Landing() {
     setBusy(true); setErr('')
     try { await startGuest() } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
+  const [wide, setWide] = useState(() => matchMedia('(min-width: 1000px)').matches)
+  useEffect(() => {
+    const mq = matchMedia('(min-width: 1000px)'); const f = () => setWide(mq.matches)
+    mq.addEventListener('change', f); return () => mq.removeEventListener('change', f)
+  }, [])
+  if (wide) return <ReplayHero onStart={go} busy={busy} actions={<>
+    <button className="btn" onClick={signInGitHub}><Icon name="github" size={18} /> GitHub</button>
+    <button className="btn" onClick={faceId} disabled={busy}><Icon name="faceid" size={18} /> Face ID</button>
+    {err && <p className="rp-err">{err}</p>}
+  </>} />
   return (
     <main className="landing">
       <img className="logo" src="/favicon.svg" alt="Hackathon Diary" />
@@ -68,7 +79,7 @@ function Landing() {
       <p className="foot">Keep your diary with GitHub to save it online, check in to real events, meet people and ask AI. Come back with Face ID.<br />
         Built live with Claude Code at Supabase Builder Day NYC · by{' '}
         <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a><br />
-        <a href="/flow/">See how it works on Supabase →</a></p>
+        <a href="/flow/index.html">Under the hood: the flow on Supabase →</a></p>
     </main>
   )
 }
