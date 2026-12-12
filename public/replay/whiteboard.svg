@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 600 450" font-family="'Comic Sans MS','Marker Felt',system-ui,sans-serif">
+  <rect width="600" height="450" fill="#d9d4ca"/>
+  <rect x="30" y="34" width="540" height="350" rx="10" fill="#fdfdfb" stroke="#b9b4aa" stroke-width="8"/>
+  <rect x="60" y="384" width="480" height="12" rx="4" fill="#b9b4aa"/>
+  <text x="62" y="82" font-size="26" font-weight="700" fill="#1f2937">THE PLAN  v1</text>
+  <path d="M62 90 q80 6 170 -2" stroke="#9333ea" stroke-width="4" fill="none"/>
+  <rect x="62" y="124" width="120" height="66" rx="14" fill="none" stroke="#0e7490" stroke-width="5"/>
+  <text x="122" y="164" font-size="22" text-anchor="middle" fill="#0e7490">Phone</text>
+  <rect x="236" y="124" width="132" height="66" rx="14" fill="none" stroke="#16a34a" stroke-width="5"/>
+  <text x="302" y="164" font-size="22" text-anchor="middle" fill="#16a34a">Supabase</text>
+  <ellipse cx="478" cy="157" rx="62" ry="36" fill="none" stroke="#9333ea" stroke-width="5"/>
+  <text x="478" y="164" font-size="22" text-anchor="middle" fill="#9333ea">Story!</text>
+  <path d="M184 157h46m-12 -10l12 10l-12 10M370 157h40m-12 -10l12 10l-12 10" stroke="#1f2937" stroke-width="4" fill="none"/>
+  <text x="302" y="222" font-size="16" text-anchor="middle" fill="#475569">realtime · storage · AI</text>
+  <g transform="rotate(-5 110 290)"><rect x="66" y="246" width="96" height="86" fill="#fde68a"/><text x="114" y="284" font-size="17" text-anchor="middle" fill="#3f3f46">voice</text><text x="114" y="306" font-size="17" text-anchor="middle" fill="#3f3f46">notes</text></g>
+  <g transform="rotate(4 230 290)"><rect x="184" y="248" width="96" height="86" fill="#fbcfe8"/><text x="232" y="286" font-size="17" text-anchor="middle" fill="#3f3f46">demo</text><text x="232" y="308" font-size="17" text-anchor="middle" fill="#3f3f46">@ 7:15</text></g>
+  <g transform="rotate(-3 350 290)"><rect x="302" y="246" width="96" height="86" fill="#bae6fd"/><text x="350" y="284" font-size="17" text-anchor="middle" fill="#3f3f46">RLS on</text><text x="350" y="306" font-size="17" text-anchor="middle" fill="#3f3f46">every table</text></g>
+  <g transform="rotate(5 470 290)"><rect x="420" y="250" width="96" height="86" fill="#bbf7d0"/><text x="468" y="288" font-size="17" text-anchor="middle" fill="#3f3f46">ship</text><text x="468" y="310" font-size="17" text-anchor="middle" fill="#3f3f46">by min 60</text></g>
+  <circle cx="545" cy="66" r="8" fill="#dc2626"/><text x="512" y="72" font-size="14" fill="#dc2626">!!</text>
+</svg>

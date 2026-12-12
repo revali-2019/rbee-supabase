@@ -63,9 +63,9 @@ export default function Live() {
   const pick = (v: View) => { setView(v); track('live_view', { v }) }
   return (
     <section className="tab live">
-      <a className="card lv-flow" href="/flow/" target="_blank" rel="noopener" onClick={() => track('open_flow')}>
+      <a className="card lv-flow" href="/flow/index.html" target="_blank" rel="noopener" onClick={() => track('open_flow')}>
         <span className="lv-flow-ic grad">▶</span>
-        <span><b>See how it works</b><small>Interactive tour: every tap, step by step through Supabase</small></span>
+        <span><b>Under the hood</b><small>Flow diagram: every tap, step by step through Supabase</small></span>
       </a>
       <div className="lv-seg" role="tablist">
         {([['share', 'Share'], ['live', 'Live now'], ['supabase', 'Supabase']] as const).map(([id, label]) => (

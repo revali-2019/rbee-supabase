@@ -11,7 +11,7 @@ import './people.css'
 
 type Mini = { id: string; display_name: string | null; avatar_url: string | null; github_login?: string | null; face_seed: string | null; linkedin_url?: string | null }
 type Here = { id: string; name: string; face_seed: string | null; avatar_url: string | null; holding: boolean }
-type Met = { other_id: string; how: 'badge' | 'hold'; at: string; p: Mini | null }
+type Met = { other_id: string; how: 'badge' | 'hold' | 'repo'; at: string; p: Mini | null }
 type Sponsor = { id: number; name: string; perk: string; url: string | null }
 
 const nameOf = (p: { display_name?: string | null; github_login?: string | null } | null) =>
@@ -330,10 +330,10 @@ function Hold({ eventId, me, say }: { eventId: string; me: Omit<Here, 'holding'>
     const c = supabase.channel('hold-conn-' + me.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'connections', filter: 'user_id=eq.' + me.id }, p => {
         const r = p.new as { other_id: string; how: string }
-        if (r.how !== 'hold' || paired.current.has(r.other_id)) return
+        if ((r.how !== 'hold' && r.how !== 'repo') || paired.current.has(r.other_id)) return
         paired.current.add(r.other_id)
         const o = here.find(h => h.id === r.other_id)
-        say('Connected with ' + (o?.name ?? 'someone'))
+        say((r.how === 'repo' ? 'Same repo: connected with ' : 'Connected with ') + (o?.name ?? 'someone'))
       }).subscribe()
     return () => { supabase.removeChannel(c) }
   }, [me.id, here, say])
@@ -376,7 +376,7 @@ function MetList({ userId }: { userId: string }) {
   const load = useCallback(async () => {
     if (!userId) return
     const { data } = await supabase.from('connections').select('*').eq('user_id', userId)
-    const rows = (data ?? []) as { other_id: string; how: 'badge' | 'hold'; created_at?: string }[]
+    const rows = (data ?? []) as { other_id: string; how: 'badge' | 'hold' | 'repo'; created_at?: string }[]
     const ids = [...new Set(rows.map(r => r.other_id))]
     const { data: ps } = ids.length
       ? await supabase.from('profiles').select('id, display_name, avatar_url, github_login, face_seed, linkedin_url').in('id', ids)
@@ -403,7 +403,7 @@ function MetList({ userId }: { userId: string }) {
               <li key={m.other_id + m.how + m.at}>
                 <Face p={m.p ?? { id: m.other_id }} size={36} />
                 <span className="pp-mn"><b>{m.p?.display_name || (m.p?.github_login ? '@' + m.p.github_login : 'Guest')}</b>
-                  <small className="muted">{m.how === 'hold' ? 'Held together' : 'Badge'}{m.at ? ' · ' + new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                  <small className="muted">{m.how === 'hold' ? 'Held together' : m.how === 'repo' ? 'Same repo' : 'Badge'}{m.at ? ' · ' + new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
                 {m.p?.linkedin_url && <a className="pp-inl" href={m.p.linkedin_url} target="_blank" rel="noreferrer" aria-label="LinkedIn">in</a>}
               </li>
             ))}
