@@ -2,6 +2,11 @@
 
 Hackathon Diary is in beta (0.x). Minor versions add features or change behavior; patch versions fix bugs.
 
+## 0.3.1 (2026-12-12): the replay on phones
+
+- Phone landing (under 1000 px) gets its own replay: a phone-sized card where the app acts out each step, the moments land, the story slides play and "Your night, kept." closes the loop, with the Supabase products for each step underneath.
+- Phone copy matches desktop: "You build. It keeps the diary." and moments first. Under the hood and GitHub at the top right. The People card mentions Hold together, same repo and co-authors.
+
 ## 0.3.0 (2026-12-12): the night replays itself
 
 - Desktop landing (1000 px and wider) is now a self-playing replay of a sample night. A flat isometric room where people walk, chat, scan a badge, hold phones together and demo on stage; a phone beside it acts out each step and the moment lands in the diary; the Supabase products stack up in the bottom bar (9 of 9); the night ends in a five-slide memory story and "Interested? Try it now." About 52 s per loop; hover pauses it; the bar at the top of the footer scrubs. Sample data only, no database calls. The phone landing is unchanged.
