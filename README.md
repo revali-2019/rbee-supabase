@@ -1,20 +1,25 @@
 # Hackathon Diary
 
-Your hackathon, replayed as your portfolio.
+You build. It keeps the diary.
 
-**Live:** https://rbee-supabase.vercel.app
+Notes, photos, voice and commits become moments on one live timeline, then a story of your night.
 
-Built live in 90 minutes with Claude Code at Supabase Builder Day NYC (2026-12-10).
+**Live:** https://rbee-supabase.vercel.app · **Under the hood:** https://rbee-supabase.vercel.app/flow/ · [Changelog](CHANGELOG.md)
+
+Built live in 90 minutes with Claude Code at Supabase Builder Day NYC (2026-12-10, 2nd place), improved since (current version: 0.3.1).
+
+![The desktop landing replays a sample night](docs/screens/landing-desktop.png)
 
 > Status: all features below are live.
 
 ## What it does
 
+- **Landing**: a sample night replays itself. On desktop, a hackathon room where people walk, meet and demo, a phone acting out each step, and the Supabase products stacking up; on a phone, the same night in a phone-sized card. Sample data only.
 - **Diary**: a live timeline of your night: notes, milestones, prompts, photos, voice notes and GitHub commits. Voice notes get a transcript a few seconds later.
 - **Memory card**: one tap turns your moments into a short story of the night, which you can save or share as a PNG.
 - **Ask AI**: ask questions about your own night. Answers cite your moments, and search works by meaning.
 - **Moment button**: one tap to save a moment from any tab: a note, photo, voice note or milestone.
-- **People**: your card, a one-time badge QR, "Hold together" to connect, people you met, sponsors and your memory graph.
+- **People**: your card, a one-time badge QR, "Hold together" to connect, people you met, sponsors and your memory graph. People who commit to the same repo during the same event are connected automatically ("Same repo"), and co-authors on your commits show as "Built with".
 - **Live + QR**: your project card and invite QR, live room numbers, who is here now, and a Supabase view that shows each product at work.
 - **Events**: the app checks you in to the event that is open now. You can also check in by code or `?e=` link. The host picks the clock length in minutes, starts it and can stop it; everyone gets a countdown and time marks.
 - **Sign in**: start as a guest (no sign-up), keep it with GitHub, then come back with Face ID (passkey).
@@ -52,7 +57,7 @@ flowchart LR
   EF --> DB
 ```
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Step-by-step explainer: https://rbee-supabase.vercel.app/flow
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Step by step: https://rbee-supabase.vercel.app/flow/ (Under the hood)
 
 ## Run it locally
 
@@ -80,7 +85,9 @@ Edge Function secrets (names only):
 
 | Path | What |
 |---|---|
-| `src/App.tsx` | App shell: header, event pill, tab bar, sheets. |
+| `src/App.tsx` | App shell: header, event pill, tab bar, sheets; the landing (replay on desktop, mini replay on phones). |
+| `src/replay/` | The landing replay: `script.ts` (the beats of the sample night and their Supabase products), `Replay.tsx` (room, phone, story, timing). Sample data only. |
+| `public/flow/` | Under the hood: the interactive flow diagram. |
 | `src/lib/` | Supabase client, session (guest, profile, check-in), theme. |
 | `src/ui/` | Shared icons. |
 | `src/tabs/<slice>/` | One folder per tab: `diary`, `ask`, `people`, `live`, `events`, `graph`. |
@@ -88,7 +95,7 @@ Edge Function secrets (names only):
 
 ## Screenshots
 
-Light theme, phone size. A fresh guest has an empty diary.
+Light theme, phone size (the desktop landing is at the top). A fresh guest has an empty diary.
 
 | Landing | Diary | Moment sheet |
 |---|---|---|
@@ -104,11 +111,12 @@ Light theme, phone size. A fresh guest has an empty diary.
 
 ## See it work
 
-An interactive explainer shows each flow step by step: https://rbee-supabase.vercel.app/flow
+**Under the hood**, an interactive flow diagram, shows each flow step by step: https://rbee-supabase.vercel.app/flow/ (linked from the top of the landing, from each replay step, and from the Live + QR tab)
 
-- Voice note: https://rbee-supabase.vercel.app/flow#voice
-- Ask AI: https://rbee-supabase.vercel.app/flow#ask
-- Chaos (what happens when things fail): https://rbee-supabase.vercel.app/flow#chaos
+- Voice note: https://rbee-supabase.vercel.app/flow/#voice
+- Ask AI: https://rbee-supabase.vercel.app/flow/#ask
+- Same repo connections: https://rbee-supabase.vercel.app/flow/#repo
+- Chaos (what happens when things fail): https://rbee-supabase.vercel.app/flow/#chaos
 
 It was prepared before the build as an explainer, updated to match what shipped.
 
