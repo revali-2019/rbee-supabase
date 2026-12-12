@@ -10,6 +10,8 @@ import People from './tabs/people/People'
 import Live from './tabs/live/Live'
 import Events from './tabs/events/Events'
 import { EventClock } from './tabs/events/EventClock'
+import { countLocal } from './lib/local'
+import { isSample } from './lib/sample'
 
 export type Tab = 'diary' | 'ask' | 'people' | 'live'
 
@@ -19,9 +21,9 @@ export default function App() {
 
 function Root() {
   const theme = useTheme()
-  const { ready, user } = useSession()
+  const { ready, user, isLocal } = useSession()
   if (!ready) return <div className="splash"><img className="logo" src="/favicon.svg" alt="" /></div>
-  return user ? <Shell theme={theme} /> : <Landing />
+  return user || isLocal ? <Shell theme={theme} /> : <Landing />
 }
 
 const features = [
@@ -57,12 +59,13 @@ function Landing() {
         ))}
       </ul>
       <button className="btn grad" onClick={go} disabled={busy}>{busy ? 'Opening your diary…' : 'Start my diary'}</button>
+      <p className="muted small onphone">No account needed. A guest diary stays on this phone, with a Sample night to try everything.</p>
       <div className="row2">
         <button className="btn dark" onClick={signInGitHub}><Icon name="github" size={20} /> GitHub</button>
         <button className="btn ghost" onClick={faceId} disabled={busy}><Icon name="faceid" size={20} /> Face ID</button>
       </div>
       {err && <p className="err">{err}</p>}
-      <p className="foot">No sign-up: start as a guest, keep it with GitHub, then come back with Face ID.<br />
+      <p className="foot">Keep your diary with GitHub to save it online, check in to real events, meet people and ask AI. Come back with Face ID.<br />
         Built live with Claude Code at Supabase Builder Day NYC · by{' '}
         <a href="https://github.com/revali-2019/rbee-supabase">Aether Technology Services</a><br />
         <a href="/flow/">See how it works on Supabase →</a></p>
@@ -71,7 +74,7 @@ function Landing() {
 }
 
 function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
-  const { isGuest, event, profile, signOut, keepWithGitHub, user } = useSession()
+  const { isGuest, isLocal, event, profile, signOut, keepWithGitHub, user } = useSession()
   const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || 'diary')
   const [moment, setMoment] = useState(false)
   const [events, setEvents] = useState(false)
@@ -96,15 +99,17 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   // Keep banner: guests, once, after 3 own moments or a photo/milestone
   useEffect(() => {
-    if (!isGuest || !user || localStorage.getItem('diary.keepSeen')) return
+    if ((!isGuest && !isLocal) || localStorage.getItem('diary.keepSeen')) return
     const check = async () => {
+      if (isLocal) { if ((await countLocal()) >= 3) setKeep(true); return }
+      if (!user) return
       const { data } = await supabase.from('moments').select('kind').eq('user_id', user.id).neq('kind', 'checkin').limit(10)
       if (data && (data.length >= 3 || data.some(m => m.kind === 'photo' || m.kind === 'milestone'))) setKeep(true)
     }
     check()
     window.addEventListener('diary:moment', check)
     return () => window.removeEventListener('diary:moment', check)
-  }, [isGuest, user])
+  }, [isGuest, isLocal, user])
   // Face ID: GitHub users without a passkey get a one-time offer
   const [passkeyOffer, setPasskeyOffer] = useState(false)
   const [pkMsg, setPkMsg] = useState('')
@@ -147,17 +152,17 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
         <div className="status">
           <span className={'cap' + (paused ? ' paused' : '')}><i />{paused ? 'Paused' : 'Capturing'}</span>
           <button className="pill" onClick={() => setEvents(true)}>{event ? event.name : 'Check in to an event'} <Icon name="chevron" size={14} /></button>
-          <span className="muted">{isGuest ? 'guest diary' : '@' + (profile?.github_login ?? 'you')}</span>
-          {isGuest && <button className="pill gh" onClick={keepWithGitHub}><Icon name="github" size={14} />Keep</button>}
+          <span className="muted">{isLocal ? 'guest' : isGuest ? 'guest diary' : '@' + (profile?.github_login ?? 'you')}</span>
+          {(isGuest || isLocal) && <button className="pill gh" onClick={keepWithGitHub}><Icon name="github" size={14} />Keep</button>}
         </div>
-        {event && <EventClock />}
+        {event && !isSample(event) && <EventClock />}
       </header>
 
       {keep && (
         <div className="keep">
           <button className="x" onClick={closeKeep} aria-label="Close"><Icon name="close" size={18} /></button>
           <b>This night is worth keeping</b>
-          <p>Link GitHub and it opens on any device. Nothing is lost.</p>
+          <p>{isLocal ? 'Right now it lives only on this phone. Keep it with GitHub and it opens on any device.' : 'Link GitHub and it opens on any device. Nothing is lost.'}</p>
           <button className="btn dark sm" onClick={() => { closeKeep(); keepWithGitHub() }}><Icon name="github" size={18} />Keep</button>
         </div>
       )}
@@ -194,8 +199,8 @@ function Shell({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <div className="sheet" onClick={e => e.stopPropagation()}>
             <div className="sheet-grip" />
             <h2>Leave your diary?</h2>
-            <p className="muted">{isGuest ? 'You are a guest: without GitHub, this diary stays only on this phone and is gone once you leave.' : 'Your diary is kept with GitHub. Sign in again any time.'}</p>
-            {isGuest && <button className="btn dark" onClick={() => { setExit(false); keepWithGitHub() }}><Icon name="github" size={20} />Keep it with GitHub first</button>}
+            <p className="muted">{isLocal ? 'Your guest diary stays on this phone. Start again here any time to pick it up, or keep it with GitHub to open it anywhere.' : isGuest ? 'You are a guest: without GitHub, this diary stays only on this phone and is gone once you leave.' : 'Your diary is kept with GitHub. Sign in again any time.'}</p>
+            {(isGuest || isLocal) && <button className="btn dark" onClick={() => { setExit(false); keepWithGitHub() }}><Icon name="github" size={20} />Keep it with GitHub first</button>}
             <button className="btn ghost" onClick={() => { setExit(false); signOut() }}>Exit</button>
             <button className="btn ghost" onClick={() => setExit(false)}>Stay</button>
           </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useSession } from '../../lib/session'
+import { isSample, SAMPLE_PEOPLE } from '../../lib/sample'
 import { supabase, track } from '../../lib/supabase'
 import { Icon } from '../../ui/Icon'
 import Connections from '../graph/Connections'
@@ -29,7 +30,44 @@ async function drawQR(canvas: HTMLCanvasElement, text: string, from: string, to:
   canvas.style.width = ''; canvas.style.height = '' // QRCode.toCanvas sets inline size; CSS decides
 }
 
+/** Guests on the phone and the Sample night: no badges, rooms or graph (those need the server). */
+function PeopleOffline() {
+  const { user, isLocal, event, keepWithGitHub } = useSession()
+  const sample = isSample(event)
+  return (
+    <section className="tab pp-people">
+      <div className="card">
+        <h3>Meet people</h3>
+        <p className="muted">{isLocal
+          ? 'Meet badges, Hold together and the people graph run on Supabase, so they need GitHub. Your guest diary stays on this phone until you keep it.'
+          : 'The Sample night has sample people only. Check in to a real event to scan badges and hold together.'}</p>
+        {isLocal
+          ? <button className="btn dark" onClick={keepWithGitHub}><Icon name="github" size={18} />Keep with GitHub</button>
+          : <button className="btn ghost" onClick={() => window.dispatchEvent(new Event('diary:events'))}>Choose an event</button>}
+      </div>
+      {sample && (
+        <div className="card">
+          <h3>People at the Sample night <span className="muted">(sample)</span></h3>
+          <ul className="pp-met">
+            {SAMPLE_PEOPLE.map(p => (
+              <li key={p.id}><Face p={{ id: p.id, face_seed: p.face_seed }} size={40} /><div style={{ display: 'grid' }}><b>{p.name}</b><small className="muted">Building with Realtime</small></div></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {user && <MetList userId={user.id} />}
+      {user && <Sponsors />}
+    </section>
+  )
+}
+
 export default function People() {
+  const { isLocal, event } = useSession()
+  if (isLocal || isSample(event)) return <PeopleOffline />
+  return <PeopleLive />
+}
+
+function PeopleLive() {
   const { user, profile, event, refreshProfile } = useSession()
   const [view, setView] = useState<'badge' | 'linkedin'>('badge')
   const [toast, setToast] = useState('')

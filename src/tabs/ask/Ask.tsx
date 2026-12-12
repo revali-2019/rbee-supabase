@@ -3,6 +3,24 @@ import { supabase, track } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { Icon } from '../../ui/Icon'
 import './ask.css'
+import { listLocal } from '../../lib/local'
+import { isSample, sampleMoments } from '../../lib/sample'
+import type { Moment } from '../../lib/supabase'
+
+/** Guests: a simple word search over the diary on this phone (no AI, no server). */
+function phoneAnswer(question: string, moments: Moment[]): string {
+  const words = question.toLowerCase().match(/[a-z\u0B80-\u0BFF]{3,}/g) ?? []
+  const stop = new Set(['what', 'when', 'who', 'did', 'the', 'and', 'tonight', 'night', 'about', 'was', 'write', 'find', 'my'])
+  const keys = words.filter(w => !stop.has(w))
+  const text = (m: Moment) => `${m.title ?? ''} ${m.body ?? ''} ${m.transcript ?? ''}`.toLowerCase()
+  let hits = moments.filter(m => m.kind !== 'checkin').map(m => ({ m, n: keys.filter(k => text(m).includes(k)).length }))
+    .filter(x => x.n > 0).sort((a, b) => b.n - a.n).map(x => x.m)
+  if (/build|ship|built/.test(question.toLowerCase())) hits = moments.filter(m => m.kind === 'milestone' || m.kind === 'commit')
+  if (/stuck/.test(question.toLowerCase())) hits = moments.filter(m => /stuck|bug|fix|error/i.test(text(m)))
+  if (!hits.length) return 'Nothing in your diary matches that yet. Add a few moments, or keep your diary with GitHub for AI answers.'
+  const t = (m: Moment) => new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return 'From your diary: ' + hits.slice(0, 4).map(m => `${t(m)} ${m.title}`).join('; ') + '.'
+}
 
 const LIVE = 'https://rbee-supabase.vercel.app'
 const CHIPS = ['What did I build tonight?', 'When was I stuck?', 'Who did I meet?', 'Write my LinkedIn post', 'Find my voice note about the database']
@@ -11,18 +29,18 @@ type Clip = { id: string; kind: string; media_path: string | null; transcript: s
 type AskRow = { id: string; question: string; answer: string; mode: 'basic' | 'claude'; clips: Clip[] | null; created_at: string }
 
 export default function Ask() {
-  const { user, event } = useSession()
+  const { user, event, isLocal, keepWithGitHub } = useSession()
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [asks, setAsks] = useState<AskRow[]>([])
 
   const load = useCallback(async () => {
-    if (!user) return
+    if (!user || isLocal) return
     const { data } = await supabase.from('asks').select('id,question,answer,mode,clips,created_at')
       .eq('user_id', user.id).order('created_at', { ascending: false }).limit(30)
     setAsks((data ?? []) as AskRow[])
-  }, [user])
+  }, [user, isLocal])
   useEffect(() => { load() }, [load])
 
   const ask = async (text = q) => {
@@ -30,7 +48,12 @@ export default function Ask() {
     if (!question || busy) return
     setQ(question); setBusy(true); setErr('')
     track('ask', { chip: CHIPS.includes(question) })
-    const { data, error } = await supabase.functions.invoke('ask-ai', { body: { question, event_id: event?.id ?? null } })
+    if (isLocal) {
+      const list: Moment[] = [...await listLocal().catch(() => []), ...(isSample(event) ? sampleMoments() : [])]
+      const row: AskRow = { id: crypto.randomUUID(), question, answer: phoneAnswer(question, list), mode: 'basic', clips: null, created_at: new Date().toISOString() }
+      setAsks(a => [row, ...a]); setQ(''); setBusy(false); return
+    }
+    const { data, error } = await supabase.functions.invoke('ask-ai', { body: { question, event_id: isSample(event) ? null : event?.id ?? null } })
     setBusy(false)
     if (error) {
       let msg = error.message
@@ -44,7 +67,9 @@ export default function Ask() {
     <section className="tab ask">
       <div className="card ask-box">
         <h2>Ask AI about your night</h2>
-        <p className="muted">Searches your notes, commits and voice notes by meaning, in any language.</p>
+        {isLocal
+          ? <p className="muted">Guest diary: answers come from a simple search of the diary on this phone. <button className="linkbtn" onClick={keepWithGitHub}>Keep with GitHub</button> for AI answers that search by meaning.</p>
+          : <p className="muted">Searches your notes, commits and voice notes by meaning, in any language.</p>}
         <textarea rows={2} value={q} onChange={e => setQ(e.target.value)} placeholder="Ask anything about your night…"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask() } }} />
         <div className="chips">

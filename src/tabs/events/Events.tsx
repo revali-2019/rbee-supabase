@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { useSession } from '../../lib/session'
 import { supabase, track, type EventRow } from '../../lib/supabase'
 import './events.css'
+import { isSample, sampleEvent, SAMPLE_CODE } from '../../lib/sample'
+import { Icon } from '../../ui/Icon'
 
 const fmtDay = (d: Date) => d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
 const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -12,7 +14,7 @@ function windowText(e: EventRow) {
 }
 
 export default function Events({ onClose }: { onClose: () => void }) {
-  const { user, event, setEvent, checkIn } = useSession()
+  const { user, event, setEvent, checkIn, isLocal, keepWithGitHub } = useSession()
   const [events, setEvents] = useState<EventRow[]>([])
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [code, setCode] = useState('')
@@ -22,6 +24,7 @@ export default function Events({ onClose }: { onClose: () => void }) {
   const [copied, setCopied] = useState(false)
 
   const load = async () => {
+    if (isLocal) return // guests on the phone: only the Sample night, no server call
     const { data } = await supabase.from('events').select('*').order('starts_at', { ascending: false })
     setEvents((data ?? []) as EventRow[])
     // member counts: RLS only shows members of events you belong to
@@ -48,7 +51,8 @@ export default function Events({ onClose }: { onClose: () => void }) {
   }
 
   const leave = async () => {
-    if (!event || !user) return
+    if (!event) return
+    if (isSample(event) || !user) { localStorage.setItem('diary.leftEvent', '1'); setEvent(null); return }
     setBusy('leave')
     localStorage.setItem('diary.leftEvent', '1')
     await supabase.from('event_members').delete().eq('event_id', event.id).eq('user_id', user.id)
@@ -136,10 +140,32 @@ export default function Events({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <form className="ev-code" onSubmit={e => { e.preventDefault(); if (code.trim()) doCheckIn(code, 'code') }}>
+        <section className="ev-group"><h3>Always open</h3><ul>{(() => {
+          const e = sampleEvent(), mine = isSample(event)
+          return (
+            <li className={'ev card' + (mine ? ' mine' : '')}>
+              <div className="ev-main">
+                <b>Sample night</b>
+                <span className="muted">Sample data · try every part of the app, any time</span>
+              </div>
+              {mine
+                ? <span className="ev-here"><i />You're here</span>
+                : <button className="btn ghost sm" disabled={busy === e.id} onClick={() => doCheckIn(SAMPLE_CODE, e.id)}>Open</button>}
+            </li>
+          )
+        })()}</ul></section>
+
+        {isLocal && (
+          <div className="card">
+            <p className="muted">Real events need GitHub: check in, meet people, and your commits come in. Your guest diary stays on this phone until you keep it.</p>
+            <button className="btn dark sm" onClick={keepWithGitHub}><Icon name="github" size={16} />Keep with GitHub</button>
+          </div>
+        )}
+
+        {!isLocal && <form className="ev-code" onSubmit={e => { e.preventDefault(); if (code.trim()) doCheckIn(code, 'code') }}>
           <input value={code} onChange={e => setCode(e.target.value)} placeholder="Event code" autoCapitalize="characters" aria-label="Event code" />
           <button className="btn grad sm" disabled={!code.trim() || busy === 'code'}>Check in</button>
-        </form>
+        </form>}
         {err?.id === 'code' && <p className="err">{err.msg}</p>}
 
         {group('Now', nowList)}

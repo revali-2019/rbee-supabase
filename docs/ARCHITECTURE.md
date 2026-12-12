@@ -39,6 +39,10 @@ flowchart LR
   Phone -->|ask| EF
 ```
 
+## Guests and the Sample night
+
+Guests keep their diary on the phone (IndexedDB): no account, no Supabase calls. The Sample night is built into the app (sample data) and always open. "Keep with GitHub" signs in and uploads the phone diary once. Only signed-in users use Supabase quota.
+
 ## Life of a voice note
 
 1. You tap record and stop. The phone uploads the clip to the private `voice` bucket under `<your user id>/`.
@@ -88,7 +92,8 @@ Private channels call `supabase.realtime.setAuth()` first and use `{ config: { p
 | Function | Called by | Does | Status |
 |---|---|---|---|
 | `ask-ai` | Browser | Answers questions about your night from your moments (search by meaning). Claude answers only for the `AI_FULL_GITHUB` login; everyone else gets a Gemini Flash answer, or a template if Gemini is busy. Limit 20 asks an hour. Saves to `asks`. | Live |
-| `voice-index` | Cron, 15 s | Transcript + embedding for voice notes. Falls back across Gemini models on 429/503. | Live |
-| `graph-index` | Cron, 10 s | Extracts topics, tools and "stuck on" from moments; merges look-alikes by embedding; writes `graph_links`. Falls back across Gemini models. | Live |
-| `github-sync` | Cron, 1 min | Turns new commits into moments. | Live |
+| `voice-index` | Cron checks the queue every 15 s; calls it only when a job waits | Transcript + embedding for voice notes. Falls back across Gemini models on 429/503. | Live |
+| `graph-index` | Cron checks the queue every 10 s; calls it only when a job waits | Extracts topics, tools and "stuck on" from moments; merges look-alikes by embedding; writes `graph_links`. Falls back across Gemini models. | Live |
+| `github-sync` | Cron every minute while an event is open; the Diary (on open, at most every 2 min, and Sync now) | Turns new commits into moments. | Live |
+| `cleanup-guests` | Cron, daily | Deletes guest accounts older than 7 days, with their files. | Live |
 | `make-memory` | Browser | Builds your story of the night from your moments and saves it in `memories`. Claude writes it for the `AI_FULL_GITHUB` login; others get a template story. The app draws the card and saves or shares it as a PNG. | Live |

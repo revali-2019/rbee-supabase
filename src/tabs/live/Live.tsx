@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { useSession } from '../../lib/session'
 import { supabase, track } from '../../lib/supabase'
 import { Icon } from '../../ui/Icon'
+import { isSample } from '../../lib/sample'
 import './live.css'
 
 const APP_URL = 'https://rbee-supabase.vercel.app/'
@@ -16,13 +17,15 @@ type Stats = {
   app_events: number; app_events_minute: number; tables: number; tables_rls: number
 }
 
-/** Poll live_stats every 3 s and time the round trip. */
-function useLiveStats(eventId: string | null) {
+/** Poll live_stats every 15 s while its view is on screen and the page is visible; time the round trip. */
+function useLiveStats(eventId: string | null, on: boolean) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [ms, setMs] = useState<number | null>(null)
   useEffect(() => {
+    if (!on) return
     let alive = true
     const load = async () => {
+      if (document.hidden) return
       const t = performance.now()
       const { data } = await supabase.rpc('live_stats', { p_event: eventId })
       if (!alive || !data) return
@@ -30,9 +33,11 @@ function useLiveStats(eventId: string | null) {
       setStats(data as Stats)
     }
     load()
-    const id = setInterval(load, 3000)
-    return () => { alive = false; clearInterval(id) }
-  }, [eventId])
+    const id = setInterval(load, 15000)
+    const vis = () => { if (!document.hidden) load() }
+    document.addEventListener('visibilitychange', vis)
+    return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', vis) }
+  }, [eventId, on])
   return { stats, ms }
 }
 
@@ -50,10 +55,11 @@ function usePresence(userId: string | undefined) {
 }
 
 export default function Live() {
-  const { user, event } = useSession()
+  const { user, event, isLocal, keepWithGitHub } = useSession()
   const [view, setView] = useState<View>('share')
-  const { stats, ms } = useLiveStats(event?.id ?? null)
-  const here = usePresence(user?.id)
+  // Guests on the phone make no server calls; signed-in users fetch numbers only on the Live and Supabase views.
+  const { stats, ms } = useLiveStats(isSample(event) ? null : event?.id ?? null, !isLocal && view !== 'share')
+  const here = usePresence(view === 'live' ? user?.id : undefined)
   const pick = (v: View) => { setView(v); track('live_view', { v }) }
   return (
     <section className="tab live">
@@ -67,6 +73,10 @@ export default function Live() {
         ))}
       </div>
       {view === 'share' && <Share />}
+      {view !== 'share' && isLocal && (
+        <div className="card"><p className="muted">Live numbers come from Supabase, so they show once you keep your diary with GitHub. Your guest diary stays on this phone.</p>
+          <button className="btn dark sm" onClick={keepWithGitHub}>Keep with GitHub</button></div>
+      )}
       {view === 'live' && <LiveNow stats={stats} ms={ms} here={here} />}
       {view === 'supabase' && <SupabaseView stats={stats} />}
     </section>
@@ -179,7 +189,7 @@ function products(s: Stats | null): Product[] {
     { id: 'rt', name: 'Realtime', line: 'Postgres changes, Presence, private Broadcast for the event clock', detail: 'New moments and connections stream in without reload; Presence counts who is here; Cron broadcasts event marks.' },
     { id: 'storage', name: 'Storage', line: 'Private photos + voice, signed URLs', detail: 'Every path starts with your user id; RLS on storage.objects; readers get short-lived signed URLs.' },
     { id: 'fn', name: 'Edge Functions', line: 'ask-ai, voice-index, graph-index, github-sync, make-memory', detail: 'Deno functions verify the caller, call Gemini or Claude and write back with the service role.' },
-    { id: 'cron', name: 'Cron', line: 'graph-index 10 s, voice-index 15 s, github-sync 1 min, event marks 10 s', detail: 'pg_cron + pg_net call the functions with a secret header checked against Vault.' },
+    { id: 'cron', name: 'Cron', line: 'Checks queues every 10-15 s; calls a function only when there is work', detail: 'pg_cron looks at the pgmq queues in SQL and calls graph-index or voice-index (pg_net, secret header checked against Vault) only when a job is waiting. github-sync runs every minute only while an event is open; otherwise you sync from the Diary. A daily job removes guest accounts older than 7 days.' },
     { id: 'queues', name: 'Queues', line: 'pgmq voice_jobs, graph_jobs', detail: 'Triggers enqueue work on insert; a failed Gemini call leaves the job to retry.' },
     { id: 'vector', name: 'Vector', line: 'pgvector 768-d embeddings, HNSW', detail: `Ask AI finds moments by meaning, across languages. ${s ? s.graph_nodes + ' topics in the graph.' : ''}` },
     { id: 'vault', name: 'Vault', line: 'Cron secret', detail: 'The secret Cron sends to Edge Functions is stored encrypted in Vault, never in code.' },
