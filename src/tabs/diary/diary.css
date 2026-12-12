@@ -33,7 +33,7 @@
 .memcard p{font-size:14px}
 .memcard.quiet{color:var(--muted)}
 .memcard.quiet b{color:var(--muted)}
-.memcard.bright{color:#fff;border:0}
+.memcard.bright{color:#fff;border:0;background:linear-gradient(135deg,var(--a1),var(--a2))}
 .memcard.bright p{color:#fffd}
 .memcard .err{grid-column:1/-1}
 .memacts{display:flex;gap:6px}
@@ -129,3 +129,5 @@
 .mem-badge{background:#fff;color:#121626;border-radius:999px;padding:4px 10px;font-weight:800}
 .mem-share{background:#fff;color:#121626;box-shadow:0 12px 30px -12px rgba(0,0,0,.5)}
 @media (prefers-reduced-motion:reduce){.mem-a{animation:none;opacity:1;transform:none}.mem-glow{animation:none}}
+.phonenote b{display:block;margin-bottom:4px}.phonenote p{margin:0 0 10px}
+.sampletag{font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--a2) 15%,transparent);color:var(--a2)}

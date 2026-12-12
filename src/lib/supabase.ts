@@ -10,9 +10,11 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 
 /** Fire-and-forget usage event (feeds the Live tab). */
 export function track(name: string, props: Record<string, unknown> = {}) {
-  supabase.auth.getUser().then(({ data }) => {
-    if (!data.user) return
-    supabase.from('app_events').insert({ name, props, user_id: data.user.id }).then(() => {})
+  // getSession reads the stored session (no network); guests on the phone have none, so nothing is sent.
+  supabase.auth.getSession().then(({ data }) => {
+    const u = data.session?.user
+    if (!u) return
+    supabase.from('app_events').insert({ name, props, user_id: u.id }).then(() => {})
   })
 }
 

@@ -1,6 +1,8 @@
 // Memory card: gated until the last 10 min of the event; calls make-memory, shows a full-screen story + PNG.
 import { useEffect, useState } from 'react'
-import { supabase, track, type EventRow } from '../../lib/supabase'
+import { supabase, track, type EventRow, type Moment } from '../../lib/supabase'
+import { isSample, localStory, SAMPLE_PEOPLE } from '../../lib/sample'
+import type { LocalMoment } from '../../lib/local'
 import { KIcon } from './kinds'
 
 export type Story = {
@@ -9,7 +11,8 @@ export type Story = {
   event_name?: string; who?: string
 }
 
-export default function MemoryCard({ event, userId }: { event: EventRow; userId: string }) {
+/** `local`: guests on the phone and the Sample night make the story on the phone (no Edge Function). */
+export default function MemoryCard({ event, userId, local }: { event: EventRow; userId: string; local?: Moment[] }) {
   const [now, setNow] = useState(Date.now())
   const [ask, setAsk] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -19,17 +22,23 @@ export default function MemoryCard({ event, userId }: { event: EventRow; userId:
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
   useEffect(() => {
+    if (local) return
     supabase.from('memories').select('story').eq('user_id', userId).eq('event_id', event.id)
       .order('created_at', { ascending: false }).limit(1).maybeSingle()
       .then(({ data }) => setSaved((data?.story as Story) ?? null))
   }, [userId, event.id])
 
   const end = new Date(event.ends_at).getTime()
-  const bright = now >= end - 10 * 60 * 1000
+  const bright = !!local || now >= end - 10 * 60 * 1000
   const left = Math.max(0, Math.round((end - 10 * 60 * 1000 - now) / 60000))
 
   const make = async () => {
-    setAsk(false); setBusy(true); setErr('')
+    setAsk(false)
+    if (local) {
+      const s = localStory(local, event.name, isSample(event) ? SAMPLE_PEOPLE.length : 0)
+      track('memory_make', { local: true }); setStory(s); setSaved(s); return
+    }
+    setBusy(true); setErr('')
     const { data, error } = await supabase.functions.invoke('make-memory', { body: { event_id: event.id } })
     setBusy(false)
     if (error || !data?.story) { setErr((data?.error as string) || error?.message || 'Could not make it'); return }
@@ -65,16 +74,22 @@ export default function MemoryCard({ event, userId }: { event: EventRow; userId:
         </div>
       )}
 
-      {story && <StoryView story={story} event={event} userId={userId} onClose={() => setStory(null)} />}
+      {story && <StoryView story={story} event={event} userId={userId} local={local} onClose={() => setStory(null)} />}
     </>
   )
 }
 
 const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`)
 
-function usePhotos(userId: string, eventId: string) {
+function usePhotos(userId: string, eventId: string, local?: Moment[]) {
   const [urls, setUrls] = useState<string[]>([])
   useEffect(() => {
+    if (local) {
+      const ph = (local as LocalMoment[]).filter(m => m.kind === 'photo').slice(0, 4)
+      const u = ph.map(m => (m.blob ? URL.createObjectURL(m.blob) : m.media_path ?? '')).filter(Boolean)
+      setUrls(u)
+      return () => u.forEach(x => x.startsWith('blob:') && URL.revokeObjectURL(x))
+    }
     let dead = false
     ;(async () => {
       const { data } = await supabase.from('moments').select('media_path').eq('user_id', userId).eq('event_id', eventId)
@@ -85,16 +100,16 @@ function usePhotos(userId: string, eventId: string) {
       if (!dead) setUrls((signed ?? []).map(x => x.signedUrl).filter(Boolean) as string[])
     })()
     return () => { dead = true }
-  }, [userId, eventId])
+  }, [userId, eventId, local])
   return urls
 }
 
 const STEPS = ['The start', 'What I built', 'The moment', 'How it ended']
 const dateLabel = (e: EventRow) => new Date(e.starts_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
 
-function StoryView({ story, event, userId, onClose }: { story: Story; event: EventRow; userId: string; onClose: () => void }) {
+function StoryView({ story, event, userId, local, onClose }: { story: Story; event: EventRow; userId: string; local?: Moment[]; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
-  const photos = usePhotos(userId, event.id)
+  const photos = usePhotos(userId, event.id, local)
   const share = async () => {
     setBusy(true)
     try {

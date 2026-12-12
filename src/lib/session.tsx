@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase, track, type EventRow, type Profile } from './supabase'
+import { clearLocal, isLocalOn, listLocal, setLocalOn, setWantMigrate, wantMigrate } from './local'
+import { SAMPLE_CODE, SAMPLE_ID, sampleEvent } from './sample'
 
 type Ctx = {
   ready: boolean
   user: User | null
   profile: Profile | null
   isGuest: boolean
+  /** Guest diary kept on this phone only: no account, no Supabase calls. */
+  isLocal: boolean
   event: EventRow | null
   setEvent: (e: EventRow | null) => void
   checkIn: (code: string) => Promise<EventRow>
@@ -27,6 +31,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [event, setEventState] = useState<EventRow | null>(null)
+  const [isLocal, setIsLocal] = useState(isLocalOn)
 
   const refreshProfile = useCallback(async () => {
     const { data } = await supabase.rpc('sync_my_profile')
@@ -39,6 +44,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const checkIn = useCallback(async (code: string) => {
+    if (code.trim().toUpperCase() === SAMPLE_CODE) {
+      const e = sampleEvent(); localStorage.removeItem('diary.leftEvent'); setEvent(e); track('check_in', { code: SAMPLE_CODE }); return e
+    }
+    if (isLocalOn()) throw new Error('Checking in to a real event needs GitHub. Your guest diary stays on this phone; try the Sample night.')
     const { data, error } = await supabase.rpc('check_in', { p_code: code })
     if (error) throw error
     const e = data as EventRow
@@ -63,9 +72,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe()
   }, [])
 
+  // Guest on this phone: open the Sample night (or the saved event) without any network call.
+  useEffect(() => {
+    if (!isLocal || user) return
+    const code = new URLSearchParams(window.location.search).get('e')
+    if (code) { const u = new URL(window.location.href); u.searchParams.delete('e'); history.replaceState(null, '', u) }
+    const saved = localStorage.getItem(EVENT_KEY)
+    if (saved === SAMPLE_ID || (!saved && !localStorage.getItem('diary.leftEvent'))) setEvent(sampleEvent())
+  }, [isLocal, user]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // profile + saved event + ?e= link once signed in
   useEffect(() => {
     if (!user) { setProfile(null); return }
+    if (isLocalOn()) { setLocalOn(false); setIsLocal(false) }
+    if (wantMigrate()) migrateLocal(user.id).finally(() => setWantMigrate(false))
     refreshProfile()
     const code = new URLSearchParams(window.location.search).get('e')
     if (code) {
@@ -75,7 +95,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return
     }
     const id = localStorage.getItem(EVENT_KEY)
-    if (id) {
+    if (id === SAMPLE_ID) setEventState(sampleEvent())
+    else if (id) {
       supabase.from('event_members').select('events(*)').eq('event_id', id).eq('user_id', user.id).maybeSingle()
         .then(({ data }) => {
           const e = (data as { events: EventRow } | null)?.events
@@ -85,19 +106,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const startGuest = async () => {
-    const { error } = await supabase.auth.signInAnonymously()
-    if (error) throw error
-    track('start_guest')
+    setLocalOn(true); setIsLocal(true)
   }
   const signInGitHub = async () => {
     await supabase.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: redirectTo() } })
   }
   const keepWithGitHub = async () => {
     track('keep_click')
+    if (isLocalOn()) { setWantMigrate(true); return signInGitHub() }
     const { error } = await supabase.auth.linkIdentity({ provider: 'github', options: { redirectTo: redirectTo() } })
     if (error) alert(error.message)
   }
   const signOut = async () => {
+    if (isLocalOn()) { setLocalOn(false); setIsLocal(false); setEventState(null); return } // diary stays on the phone
     track('exit')
     await supabase.auth.signOut()
     setEvent(null)
@@ -105,8 +126,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const isGuest = !!user?.is_anonymous
   return (
-    <SessionCtx.Provider value={{ ready, user, profile, isGuest, event, setEvent, checkIn, startGuest, signInGitHub, keepWithGitHub, signOut, refreshProfile }}>
+    <SessionCtx.Provider value={{ ready, user, profile, isGuest, isLocal, event, setEvent, checkIn, startGuest, signInGitHub, keepWithGitHub, signOut, refreshProfile }}>
       {children}
     </SessionCtx.Provider>
   )
+}
+
+/** Upload the guest diary from this phone into the signed-in account, once. */
+async function migrateLocal(uid: string) {
+  const list = await listLocal().catch(() => [])
+  if (!list.length) return
+  for (const m of [...list].reverse()) {
+    let media_path: string | null = null
+    if (m.blob && (m.kind === 'photo' || m.kind === 'voice')) {
+      const ext = m.kind === 'photo' ? 'jpg' : (m.media_type ?? '').includes('mp4') ? 'm4a' : 'webm'
+      media_path = `${uid}/${m.id}.${ext}`
+      const { error } = await supabase.storage.from(m.kind === 'photo' ? 'photos' : 'voice').upload(media_path, m.blob, { contentType: m.media_type ?? undefined, upsert: true })
+      if (error) media_path = null
+    }
+    await supabase.from('moments').insert({
+      user_id: uid, event_id: null, kind: m.kind, title: m.title, body: m.body, media_path, media_type: media_path ? m.media_type : null,
+      visibility: 'private', created_at: m.created_at,
+    })
+  }
+  await clearLocal()
+  track('keep_upload', { n: list.length })
+  window.dispatchEvent(new Event('diary:moment'))
 }

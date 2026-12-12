@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, track } from '../../lib/supabase'
 import { useSession } from '../../lib/session'
 import { KIcon, isPaused } from './kinds'
+import { addLocal } from '../../lib/local'
+import { isSample } from '../../lib/sample'
 import './diary.css'
 
 type K = 'note' | 'milestone' | 'prompt' | 'photo' | 'voice'
@@ -26,7 +28,8 @@ async function shrink(file: File): Promise<Blob> {
 }
 
 export default function MomentSheet({ onClose }: { onClose: () => void }) {
-  const { user, event } = useSession()
+  const { user, event: ev, isLocal } = useSession()
+  const event = isSample(ev) ? null : ev // the Sample night has no server row: moments stay private
   const [kind, setKind] = useState<K>('note')
   const [text, setText] = useState('')
   const [shared, setShared] = useState(true)
@@ -66,8 +69,25 @@ export default function MomentSheet({ onClose }: { onClose: () => void }) {
   const ready = kind === 'photo' ? !!photo : kind === 'voice' ? !!audio : text.trim().length > 0
 
   const save = async () => {
-    if (!user || !ready) return
+    if ((!user && !isLocal) || !ready) return
     setBusy(true); setErr('')
+    if (isLocal) {
+      // Guest: everything stays on this phone (IndexedDB), nothing goes to Supabase.
+      try {
+        const blob = kind === 'photo' && photo ? await shrink(photo) : kind === 'voice' ? audio : null
+        const t = text.trim(), firstLine = t.split('\n')[0].slice(0, 140)
+        await addLocal({
+          event_id: null, kind, title: t ? firstLine : kind === 'photo' ? 'Photo' : 'Voice note',
+          body: t && t !== firstLine ? t : null, media_path: null,
+          media_type: kind === 'photo' ? 'image/jpeg' : kind === 'voice' ? (audio?.type || 'audio/webm') : null,
+          visibility: 'private', blob,
+        })
+        window.dispatchEvent(new Event('diary:moment'))
+        onClose()
+      } catch (e) { setErr((e as Error).message); setBusy(false) }
+      return
+    }
+    if (!user) return
     try {
       let media_path: string | null = null, media_type: string | null = null
       if (kind === 'photo' && photo) {
@@ -140,7 +160,9 @@ export default function MomentSheet({ onClose }: { onClose: () => void }) {
           <button className={'vopt' + (shared ? ' on' : '')} disabled={!event} onClick={() => setShared(true)}><KIcon name="group" size={16} />Shared with event</button>
           <button className={'vopt' + (!shared || !event ? ' on' : '')} onClick={() => setShared(false)}><KIcon name="lock" size={16} />Private</button>
         </div>
-        {!event && <p className="muted small">Not checked in: this moment stays private.</p>}
+        {isLocal ? <p className="muted small">Guest diary: this moment is saved only on this phone.</p>
+          : isSample(ev) ? <p className="muted small">Sample night: your moment is saved to your diary as private.</p>
+          : !event && <p className="muted small">Not checked in: this moment stays private.</p>}
         {err && <p className="err">{err}</p>}
         <button className="btn grad" disabled={!ready || busy || !!rec} onClick={save}>{busy ? 'Saving…' : 'Save moment'}</button>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
